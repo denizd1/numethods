@@ -3,6 +3,8 @@
 A lightweight, from-scratch, object-oriented Python package implementing classic numerical methods.  
 **No NumPy / SciPy solvers used**, algorithms are implemented transparently for learning and research.
 
+**Interactive Documentation & Live Python Labs:** [https://denizd1.github.io/numethods/](https://denizd1.github.io/numethods/)
+
 ## Why this might be useful
 
 - Great for teaching/learning numerical methods step by step.
