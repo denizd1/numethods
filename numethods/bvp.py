@@ -245,7 +245,7 @@ class ShootingBVP:
                 print("No shooting trials recorded. Run .solve() first.")
                 return self.history
             print("Shooting BVP Trace")
-            print(f"{'trial':>6} | {'slope y\'(a)':>14} | {'y(b) - yb':>14}")
+            print(" trial |    slope y'(a) |      y(b) - yb")
             print("-" * 42)
             for row in self.history:
                 print(f"{row['iter']:6d} | {row['slope']:14.6e} | {row['residual']:14.6e}")
