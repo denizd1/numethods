@@ -64,3 +64,31 @@ def test_trace_matches_solve(capsys):
     assert "iter" in capsys.readouterr().out
     newton_steps = NewtonRoot(f, df, 1.0).trace()
     assert newton_steps[-1]["x_new"] == NewtonRoot(f, df, 1.0).solve()
+
+
+def test_endpoint_and_exact_initial_traces_are_non_empty():
+    assert len(RegulaFalsi(lambda x: x, 0.0, 2.0).trace()) == 1
+    assert len(Brent(lambda x: x, 0.0, 2.0).trace()) == 1
+    assert len(NewtonRoot(lambda x: x, lambda x: 1.0, 0.0).trace()) == 1
+    assert len(Secant(lambda x: x, 1.0, 0.0).trace()) == 1
+
+
+def test_newton_system_and_broyden():
+    from numethods import Vector, NewtonSystem, Broyden
+
+    F = lambda v: [v[0] ** 2 + v[1] ** 2 - 4.0, v[0] * v[1] - 1.0]
+    J = lambda v: [[2.0 * v[0], 2.0 * v[1]], [v[1], v[0]]]
+    expected = [(math.sqrt(6) + math.sqrt(2)) / 2, (math.sqrt(6) - math.sqrt(2)) / 2]
+
+    for sol in (
+        NewtonSystem(F, [2.0, 0.5], J=J),
+        NewtonSystem(F, [2.0, 0.5]),  # finite-difference Jacobian
+        Broyden(F, [2.0, 0.5]),
+    ):
+        r = sol.solve()
+        assert isinstance(r, Vector)
+        assert list(r) == pytest.approx(expected, abs=1e-9)
+        assert len(sol.trace()) >= 1
+
+    with pytest.raises(ConvergenceError):
+        NewtonSystem(lambda v: [v[0] ** 2 + 1.0], [0.0], J=lambda v: [[2.0 * v[0]]]).solve()

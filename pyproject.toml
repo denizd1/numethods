@@ -5,13 +5,45 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "numethods"
 dynamic = ["version"]
-description = "Some numerical methods implemented in Python"
+description = "Classic numerical methods implemented from scratch in pure Python."
 authors = [
-    { name = "Deniz Donmez", email = "denzdonmez@gmail.com" }
+    { name = "Deniz Dönmez", email = "denzdonmez@gmail.com" }
 ]
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
+keywords = [
+    "numerical-methods",
+    "scientific-computing",
+    "linear-algebra",
+    "ode-solvers",
+    "bvp",
+    "optimization",
+    "quadrature",
+    "interpolation",
+    "eigenvalues",
+    "svd",
+    "pure-python",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Education",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Topic :: Education",
+]
+
+[project.urls]
+Homepage = "https://denizd1.github.io/numethods/"
+Documentation = "https://denizd1.github.io/numethods/"
+Repository = "https://github.com/denizd1/numethods"
+Issues = "https://github.com/denizd1/numethods/issues"
 
 [project.optional-dependencies]
 plot = ["matplotlib"]

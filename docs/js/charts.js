@@ -288,3 +288,212 @@ export function renderLegend(container, items) {
     )
     .join('');
 }
+
+/**
+ * 2D scalar-field contour plot with marching-squares level curves and
+ * overlaid multi-solver optimization trajectories.
+ */
+export function renderContourPlot(canvas, config) {
+  if (!canvas) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const rect = canvas.getBoundingClientRect();
+  const W = Math.max(rect.width || canvas.clientWidth || 480, 260);
+  const H = Math.max(rect.height || canvas.clientHeight || 280, 200);
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, W, H);
+
+  const colors = getThemeColors();
+  const pad = { top: 18, right: 20, bottom: 40, left: 54 };
+  const pw = W - pad.left - pad.right;
+  const ph = H - pad.top - pad.bottom;
+
+  const {
+    fn,
+    xRange = [-2, 2],
+    yRange = [-1, 3],
+    levels = [],
+    paths = [],
+    start = null,
+    minimum = null,
+    xLabel = 'x',
+    yLabel = 'y',
+    nx = 96,
+    ny = 76,
+  } = config;
+
+  const [xMin, xMax] = xRange;
+  const [yMin, yMax] = yRange;
+  const mapX = (x) => pad.left + ((x - xMin) / (xMax - xMin)) * pw;
+  const mapY = (y) => pad.top + ph - ((y - yMin) / (yMax - yMin)) * ph;
+
+  // Evaluate field on grid
+  const vals = Array.from({ length: ny + 1 }, (_, iy) => {
+    const y = yMin + ((yMax - yMin) * iy) / ny;
+    return Array.from({ length: nx + 1 }, (__, ix) => {
+      const x = xMin + ((xMax - xMin) * ix) / nx;
+      return fn(x, y);
+    });
+  });
+
+  // Subtle shaded elevation backdrop inside plot area
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(pad.left, pad.top, pw, ph);
+  ctx.clip();
+
+  const minL = levels.length ? Math.log10(Math.max(levels[0], 1e-6)) : -2;
+  const maxL = levels.length ? Math.log10(Math.max(levels[levels.length - 1], 1e-5)) : 3;
+  const cellW = pw / nx;
+  const cellH = ph / ny;
+  for (let iy = 0; iy < ny; iy++) {
+    for (let ix = 0; ix < nx; ix++) {
+      const v = 0.25 * (vals[iy][ix] + vals[iy][ix + 1] + vals[iy + 1][ix] + vals[iy + 1][ix + 1]);
+      const t = Math.max(0, Math.min(1, (Math.log10(Math.max(v, 1e-6)) - minL) / Math.max(maxL - minL, 1e-6)));
+      const alpha = isDark ? 0.03 + 0.22 * (1 - t) : 0.02 + 0.14 * (1 - t);
+      ctx.fillStyle = isDark ? `rgba(116, 174, 240, ${alpha.toFixed(3)})` : `rgba(27, 77, 137, ${alpha.toFixed(3)})`;
+      ctx.fillRect(pad.left + ix * cellW, pad.top + ph - (iy + 1) * cellH, cellW + 0.6, cellH + 0.6);
+    }
+  }
+
+  // Marching squares contour lines
+  const interp = (p1, p2, v1, v2, lv) => {
+    const d = v2 - v1;
+    const t = Math.abs(d) < 1e-15 ? 0.5 : (lv - v1) / d;
+    return [p1[0] + t * (p2[0] - p1[0]), p1[1] + t * (p2[1] - p1[1])];
+  };
+
+  ctx.lineWidth = 1;
+  levels.forEach((lv, idx) => {
+    const frac = levels.length > 1 ? idx / (levels.length - 1) : 0.5;
+    ctx.strokeStyle = isDark
+      ? `rgba(162, 198, 240, ${(0.42 - 0.22 * frac).toFixed(2)})`
+      : `rgba(27, 77, 137, ${(0.38 - 0.18 * frac).toFixed(2)})`;
+    ctx.beginPath();
+    for (let iy = 0; iy < ny; iy++) {
+      const y0 = yMin + ((yMax - yMin) * iy) / ny;
+      const y1 = yMin + ((yMax - yMin) * (iy + 1)) / ny;
+      for (let ix = 0; ix < nx; ix++) {
+        const x0 = xMin + ((xMax - xMin) * ix) / nx;
+        const x1 = xMin + ((xMax - xMin) * (ix + 1)) / nx;
+        const v00 = vals[iy][ix];
+        const v10 = vals[iy][ix + 1];
+        const v11 = vals[iy + 1][ix + 1];
+        const v01 = vals[iy + 1][ix];
+        const pts = [];
+        if ((v00 < lv) !== (v10 < lv)) pts.push(interp([x0, y0], [x1, y0], v00, v10, lv));
+        if ((v10 < lv) !== (v11 < lv)) pts.push(interp([x1, y0], [x1, y1], v10, v11, lv));
+        if ((v11 < lv) !== (v01 < lv)) pts.push(interp([x1, y1], [x0, y1], v11, v01, lv));
+        if ((v01 < lv) !== (v00 < lv)) pts.push(interp([x0, y1], [x0, y0], v01, v00, lv));
+        if (pts.length >= 2) {
+          ctx.moveTo(mapX(pts[0][0]), mapY(pts[0][1]));
+          ctx.lineTo(mapX(pts[1][0]), mapY(pts[1][1]));
+        }
+        if (pts.length === 4) {
+          ctx.moveTo(mapX(pts[2][0]), mapY(pts[2][1]));
+          ctx.lineTo(mapX(pts[3][0]), mapY(pts[3][1]));
+        }
+      }
+    }
+    ctx.stroke();
+  });
+
+  // Overlaid optimization trajectories
+  for (const path of paths) {
+    if (!path.points || path.points.length < 2) continue;
+    ctx.strokeStyle = path.color || colors.c1;
+    ctx.lineWidth = path.width || 2.1;
+    ctx.setLineDash(path.dashed ? [5, 4] : []);
+    ctx.beginPath();
+    path.points.forEach((pt, idx) => {
+      const px = mapX(pt[0]);
+      const py = mapY(pt[1]);
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (path.markers) {
+      ctx.fillStyle = path.color || colors.c1;
+      const stride = Math.max(1, Math.floor(path.points.length / 40));
+      path.points.forEach((pt, idx) => {
+        if (idx % stride !== 0 && idx !== path.points.length - 1) return;
+        ctx.beginPath();
+        ctx.arc(mapX(pt[0]), mapY(pt[1]), 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+  }
+
+  // Start point x_0
+  if (start) {
+    const sx = mapX(start[0]);
+    const sy = mapY(start[1]);
+    ctx.fillStyle = colors.elevated;
+    ctx.strokeStyle = colors.ink;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Exact minimum x*
+  if (minimum) {
+    const mx = mapX(minimum[0]);
+    const my = mapY(minimum[1]);
+    ctx.strokeStyle = colors.c3;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(mx - 6, my);
+    ctx.lineTo(mx + 6, my);
+    ctx.moveTo(mx, my - 6);
+    ctx.lineTo(mx, my + 6);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(mx, my, 4.2, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Axes ticks & frame
+  ctx.font = '11px "IBM Plex Mono", monospace';
+  ctx.fillStyle = colors.inkMuted;
+  ctx.strokeStyle = colors.axis;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(pad.left, pad.top, pw, ph);
+
+  const nTicks = 4;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  for (let i = 0; i <= nTicks; i++) {
+    const xv = xMin + ((xMax - xMin) * i) / nTicks;
+    ctx.fillText(fmtTick(xv, false), mapX(xv), pad.top + ph + 6);
+  }
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i <= nTicks; i++) {
+    const yv = yMin + ((yMax - yMin) * i) / nTicks;
+    ctx.fillText(fmtTick(yv, false), pad.left - 8, mapY(yv));
+  }
+
+  ctx.font = '11.5px "IBM Plex Sans", sans-serif';
+  if (xLabel) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(xLabel, pad.left + pw / 2, H - 3);
+  }
+  if (yLabel) {
+    ctx.save();
+    ctx.translate(13, pad.top + ph / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(yLabel, 0, 0);
+    ctx.restore();
+  }
+}

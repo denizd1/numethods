@@ -53,11 +53,15 @@ class Vector:
         return sum(x * x for x in self.data) ** 0.5
 
     def __add__(self, other: "Vector") -> "Vector":
+        if not isinstance(other, Vector):
+            raise TypeError("Can only add Vector with Vector")
         if len(self) != len(other):
             raise ValueError("Vector dimensions must match for addition")
         return Vector([a + b for a, b in zip(self.data, other.data)])
 
     def __sub__(self, other: "Vector") -> "Vector":
+        if not isinstance(other, Vector):
+            raise TypeError("Can only subtract Vector with Vector")
         if len(self) != len(other):
             raise ValueError("Vector dimensions must match for subtraction")
         return Vector([a - b for a, b in zip(self.data, other.data)])
@@ -66,18 +70,20 @@ class Vector:
         return Vector(-x for x in self.data)
 
     def __mul__(self, scalar: Number) -> "Vector":
-        if not isinstance(scalar, Real):
+        if isinstance(scalar, bool) or not isinstance(scalar, Real):
             return NotImplemented
         return Vector(scalar * x for x in self.data)
 
     __rmul__ = __mul__
 
     def __truediv__(self, scalar: Number) -> "Vector":
-        if not isinstance(scalar, Real):
+        if isinstance(scalar, bool) or not isinstance(scalar, Real):
             return NotImplemented
         return Vector(x / scalar for x in self.data)
 
     def dot(self, other: "Vector") -> Number:
+        if not isinstance(other, Vector):
+            raise TypeError("Dot product requires another Vector")
         if len(self) != len(other):
             raise ValueError("Vector dimensions must match for dot product")
         return sum(map(mul, self.data, other.data), 0.0)
@@ -295,14 +301,14 @@ class Matrix:
             raise TypeError("Unsupported operand for @ (expected Matrix or Vector)")
 
     def __mul__(self, s):
-        if isinstance(s, Real):
+        if not isinstance(s, bool) and isinstance(s, Real):
             return Matrix._from_rows([[v * s for v in row] for row in self.data], self.n)
         raise TypeError("Use @ for matrix multiply; * is scalar")
 
     __rmul__ = __mul__
 
     def __truediv__(self, s):
-        if isinstance(s, Real):
+        if not isinstance(s, bool) and isinstance(s, Real):
             return Matrix._from_rows([[v / s for v in row] for row in self.data], self.n)
         raise TypeError("Matrix can only be divided by a scalar")
 

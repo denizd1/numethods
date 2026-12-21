@@ -84,3 +84,12 @@ def test_cubic_spline_sorts_input_and_validates():
         CubicSpline([1.0], [1.0])
     with pytest.raises(ValueError):
         CubicSpline([0.0, 1.0], [0.0, 1.0], bc="clamped")
+
+
+def test_barycentric_lagrange_large_n_narrow_interval_no_underflow():
+    xs = chebyshev_nodes(200, 0.0, 0.05)
+    ys = [math.sin(20.0 * x) for x in xs]
+    lag = LagrangeInterpolation(xs, ys)
+    assert lag.evaluate(0.023) == pytest.approx(math.sin(20.0 * 0.023), abs=1e-12)
+    with pytest.raises(ValueError):
+        chebyshev_nodes(5, 2.0, 1.0)

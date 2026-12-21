@@ -108,3 +108,17 @@ def test_plot_helpers_accept_axes():
     with pytest.raises(ValueError):
         plot_residuals(x, y, [fit], mode="pie", ax=ax)
     plt.close(fig)
+
+
+def test_nonlinear_fit_boundary_jacobian_and_trace_return():
+    # Model has domain p[1] >= 0; starting at p[1] = 0 requires one-sided FD fallback.
+    model = lambda t, p: p[0] + math.sqrt(p[1]) * t
+    xs = [0.0, 1.0, 2.0, 3.0]
+    ys = [1.0, 3.0, 5.0, 7.0]  # p0 = 1, p1 = 4
+    nf = NonlinearFit(model, xs, ys, init_params=[0.5, 0.0], tol=1e-8)
+    assert nf.converged
+    assert nf.params == pytest.approx([1.0, 4.0], abs=1e-4)
+    assert nf.trace(print_output=False) is nf.history
+
+    with pytest.raises(DomainError):
+        NonlinearFit(model, xs, ys, init_params=[1.0, -1.0])

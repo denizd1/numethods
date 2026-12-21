@@ -72,14 +72,20 @@ class PolyFit:
             print(f"  c{j:<3}| {c: .6f}")
         print()
 
-    def trace(self):
-        print("Polynomial Fit Trace (Vandermonde system)")
-        print(" x | y | " + " | ".join([f"x^{j}" for j in range(self.degree + 1)]))
-        print("-" * 40)
-        for xi, yi in zip(self.x, self.y):
-            row = " | ".join([f"{xi**j: .4f}" for j in range(self.degree + 1)])
-            print(f"{xi: .4f} | {yi: .4f} | {row}")
-        print()
+    def trace(self, print_output: bool = True):
+        rows = [
+            {"x": xi, "y": yi, "powers": [xi**j for j in range(self.degree + 1)]}
+            for xi, yi in zip(self.x, self.y)
+        ]
+        if print_output:
+            print("Polynomial Fit Trace (Vandermonde system)")
+            print(" x | y | " + " | ".join([f"x^{j}" for j in range(self.degree + 1)]))
+            print("-" * 40)
+            for r in rows:
+                row = " | ".join([f"{p: .4f}" for p in r["powers"]])
+                print(f"{r['x']: .4f} | {r['y']: .4f} | {row}")
+            print()
+        return rows
 
 
 class LinearFit:
@@ -118,14 +124,20 @@ class LinearFit:
             print(f"  φ{j:<3}| {c: .6f}")
         print()
 
-    def trace(self):
-        print("Linear Fit Trace (design matrix)")
-        print(" x | y | " + " | ".join([f"φ{j}(x)" for j in range(len(self.basis))]))
-        print("-" * 40)
-        for xi, yi in zip(self.x, self.y):
-            row = " | ".join([f"{phi(xi): .4f}" for phi in self.basis])
-            print(f"{xi: .4f} | {yi: .4f} | {row}")
-        print()
+    def trace(self, print_output: bool = True):
+        rows = [
+            {"x": xi, "y": yi, "basis": [phi(xi) for phi in self.basis]}
+            for xi, yi in zip(self.x, self.y)
+        ]
+        if print_output:
+            print("Linear Fit Trace (design matrix)")
+            print(" x | y | " + " | ".join([f"φ{j}(x)" for j in range(len(self.basis))]))
+            print("-" * 40)
+            for r in rows:
+                row = " | ".join([f"{v: .4f}" for v in r["basis"]])
+                print(f"{r['x']: .4f} | {r['y']: .4f} | {row}")
+            print()
+        return rows
 
 
 class ExpFit:
@@ -160,13 +172,16 @@ class ExpFit:
         print(f"   b   | {self.b: .6f}")
         print()
 
-    def trace(self):
-        print("Exponential Fit Trace (log transform)")
-        print(" x | y | log(y)")
-        print("-------------------")
-        for xi, yi in zip(self.x, self.y):
-            print(f"{xi: .4f} | {yi: .4f} | {math.log(yi): .4f}")
-        print()
+    def trace(self, print_output: bool = True):
+        rows = [{"x": xi, "y": yi, "log_y": math.log(yi)} for xi, yi in zip(self.x, self.y)]
+        if print_output:
+            print("Exponential Fit Trace (log transform)")
+            print(" x | y | log(y)")
+            print("-------------------")
+            for r in rows:
+                print(f"{r['x']: .4f} | {r['y']: .4f} | {r['log_y']: .4f}")
+            print()
+        return rows
 
 
 class NonlinearFit:
@@ -248,6 +263,10 @@ class NonlinearFit:
 
     def _jacobian(self, params) -> Matrix:
         diff_method = self.DERIVATIVES[self.derivative_method]
+        fallbacks = [diff_method]
+        for fb in (ForwardDiff, BackwardDiff):
+            if fb is not diff_method:
+                fallbacks.append(fb)
         m, n = len(self.x), len(params)
         J = [[0.0] * n for _ in range(m)]
         for j in range(n):
@@ -258,7 +277,19 @@ class NonlinearFit:
                     new_params[j] = pj
                     return self.model(xi, new_params)
 
-                J[i][j] = diff_method(func, params[j])
+                last_err = None
+                for method in fallbacks:
+                    try:
+                        val = method(func, params[j])
+                        if not math.isfinite(val):
+                            raise ValueError("non-finite Jacobian entry")
+                        J[i][j] = val
+                        last_err = None
+                        break
+                    except (ArithmeticError, ValueError) as exc:
+                        last_err = exc
+                if last_err is not None:
+                    raise last_err
         return Matrix(J)
 
     @staticmethod
@@ -272,17 +303,22 @@ class NonlinearFit:
     def _fit(self):
         params = self.params[:]
         lam = self.lam
-        r = self._residuals(params)
-        res_norm = r.norm2()
+        try:
+            r = self._residuals(params)
+            res_norm = r.norm2()
+            if not math.isfinite(res_norm):
+                raise ValueError("non-finite initial residual")
+        except (ArithmeticError, ValueError) as exc:
+            raise DomainError(f"Model evaluation failed at init_params: {exc}") from None
         J = None
         self.converged = res_norm <= self.tol
 
         for k in range(self.max_iter):
             if self.converged:
                 break
-            if J is None:
-                J = self._jacobian(params)
             try:
+                if J is None:
+                    J = self._jacobian(params)
                 delta = self._lm_step(J, r, lam)
                 new_params = [p + d for p, d in zip(params, delta)]
                 new_r = self._residuals(new_params)
@@ -338,23 +374,25 @@ class NonlinearFit:
         print(f" converged = {self.converged}")
         print()
 
-    def trace(self):
-        print("Nonlinear Fit Trace (Levenberg–Marquardt)")
-        header = (
-            " iter | "
-            + " | ".join([f"param{j}" for j in range(len(self.params))])
-            + " | res_norm |    λ    | step_norm | status"
-        )
-        print(header)
-        print("-" * len(header))
-        for k, params, res_norm, lam, delta, status in self.history:
-            row = " | ".join([f"{p: .6f}" for p in params])
-            step_norm = max(abs(d) for d in delta) if delta else 0.0
-            print(
-                f"{k:5d} | {row} | {res_norm: .6e} | {lam: .1e} | {step_norm: .3e} | {status}"
+    def trace(self, print_output: bool = True):
+        if print_output:
+            print("Nonlinear Fit Trace (Levenberg–Marquardt)")
+            header = (
+                " iter | "
+                + " | ".join([f"param{j}" for j in range(len(self.params))])
+                + " | res_norm |    λ    | step_norm | status"
             )
-        print("Final params:", self.params)
-        print()
+            print(header)
+            print("-" * len(header))
+            for k, params, res_norm, lam, delta, status in self.history:
+                row = " | ".join([f"{p: .6f}" for p in params])
+                step_norm = max(abs(d) for d in delta) if delta else 0.0
+                print(
+                    f"{k:5d} | {row} | {res_norm: .6e} | {lam: .1e} | {step_norm: .3e} | {status}"
+                )
+            print("Final params:", self.params)
+            print()
+        return self.history
 
 
 # ----------------------------

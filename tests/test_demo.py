@@ -7,7 +7,6 @@ import pytest
 
 
 def test_demo_script_runs():
-    pytest.importorskip("matplotlib")
     root = pathlib.Path(__file__).resolve().parents[1]
     env = dict(os.environ, MPLBACKEND="Agg", PYTHONPATH=str(root))
     result = subprocess.run(
@@ -19,3 +18,4 @@ def test_demo_script_runs():
     )
     assert result.returncode == 0, result.stderr
     assert "All solvers finished." in result.stdout
+    assert "Rosenbrock BFGS:" in result.stdout

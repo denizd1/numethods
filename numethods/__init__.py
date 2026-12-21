@@ -1,6 +1,6 @@
 """numethods: classic numerical methods implemented from scratch in pure Python."""
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 from .linalg import Matrix, Vector, forward_substitution, backward_substitution
 from .orthogonal import (
@@ -10,7 +10,15 @@ from .orthogonal import (
     QRSolver,
     LeastSquaresSolver,
 )
-from .solvers import LUDecomposition, GaussJordan, Jacobi, GaussSeidel, SOR, Cholesky
+from .solvers import (
+    LUDecomposition,
+    GaussJordan,
+    Jacobi,
+    GaussSeidel,
+    SOR,
+    ConjugateGradient,
+    Cholesky,
+)
 from .roots import (
     Bisection,
     RegulaFalsi,
@@ -18,6 +26,8 @@ from .roots import (
     FixedPoint,
     Secant,
     NewtonRoot,
+    NewtonSystem,
+    Broyden,
     print_trace,
 )
 from .interpolation import (
@@ -53,6 +63,14 @@ from .ode import (
     PredictorCorrector,
     RK45,
     DormandPrince,
+)
+from .bvp import LinearBVP, ShootingBVP, FiniteDifferenceBVP
+from .optimization import (
+    GoldenSection,
+    BrentMinimize,
+    SteepestDescent,
+    BFGS,
+    NewtonOptimize,
 )
 from .differentiation import (
     ForwardDiff,
@@ -91,14 +109,17 @@ __all__ = [
     "Jacobi",
     "GaussSeidel",
     "SOR",
+    "ConjugateGradient",
     "Cholesky",
-    # roots
+    # roots & nonlinear systems
     "Bisection",
     "RegulaFalsi",
     "Brent",
     "FixedPoint",
     "Secant",
     "NewtonRoot",
+    "NewtonSystem",
+    "Broyden",
     "print_trace",
     # interpolation
     "NewtonInterpolation",
@@ -118,7 +139,7 @@ __all__ = [
     "RayleighQuotientIteration",
     "QREigenvalues",
     "SVD",
-    # ODEs
+    # ODEs & BVPs
     "Euler",
     "Heun",
     "RK2",
@@ -130,6 +151,15 @@ __all__ = [
     "PredictorCorrector",
     "RK45",
     "DormandPrince",
+    "LinearBVP",
+    "ShootingBVP",
+    "FiniteDifferenceBVP",
+    # optimization
+    "GoldenSection",
+    "BrentMinimize",
+    "SteepestDescent",
+    "BFGS",
+    "NewtonOptimize",
     # differentiation
     "ForwardDiff",
     "BackwardDiff",

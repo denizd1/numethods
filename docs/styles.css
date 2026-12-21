@@ -730,8 +730,8 @@ code, pre, kbd, .mono {
 
 /* ---------- Interactive Labs ---------- */
 .lab-nav {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 6px;
   margin-bottom: 20px;
   padding: 6px;
@@ -743,6 +743,7 @@ code, pre, kbd, .mono {
 .lab-tab {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 6px;
   padding: 7px 10px;
   border: 1px solid transparent;
@@ -754,6 +755,8 @@ code, pre, kbd, .mono {
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: background var(--transition), color var(--transition), border-color var(--transition);
 }
 
@@ -1727,6 +1730,9 @@ input[type='range'] {
   .arch-layers {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .lab-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .principles-grid,
   .tutorials-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1771,6 +1777,9 @@ input[type='range'] {
   .api-grid,
   .refs-list {
     grid-template-columns: 1fr;
+  }
+  .lab-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .lab-body {
     padding: 16px;

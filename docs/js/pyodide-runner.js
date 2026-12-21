@@ -10,7 +10,7 @@ const PYODIDE_INDEX = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/';
 const RAW_GH_BASE = 'https://raw.githubusercontent.com/denizd1/numethods/main/numethods/';
 
 export const PRESET_SCRIPTS = {
-  linear: `from numethods import Matrix, Vector, LUDecomposition, GaussJordan, Cholesky, Jacobi, GaussSeidel, SOR
+  linear: `from numethods import Matrix, Vector, LUDecomposition, GaussJordan, Cholesky, Jacobi, GaussSeidel, SOR, ConjugateGradient
 
 # System from examples/demo.py
 A = Matrix([[4, -1, 0],
@@ -25,14 +25,16 @@ print(f"det(A) = {lu.det():.4f},  cond_2(A) = {A.condition_number('2'):.6f}")
 print(f"Cholesky:       {[round(v, 6) for v in Cholesky(A).solve(b).data]}")
 print(f"Gauss-Jordan:   {[round(v, 6) for v in GaussJordan(A).solve(b).data]}")
 
-print("\\nIterative convergence (tol=1e-12):")
+print("\\nIterative convergence (scale-invariant tol=1e-12):")
 for name, solver in [
-    ("Jacobi",        Jacobi(A, b, tol=1e-12)),
-    ("Gauss-Seidel",  GaussSeidel(A, b, tol=1e-12)),
-    ("SOR (w=1.10)",  SOR(A, b, omega=1.10, tol=1e-12)),
+    ("Jacobi",          Jacobi(A, b, tol=1e-12)),
+    ("Gauss-Seidel",    GaussSeidel(A, b, tol=1e-12)),
+    ("SOR (w=1.10)",    SOR(A, b, omega=1.10, tol=1e-12)),
+    ("CG (Krylov)",     ConjugateGradient(A, b, tol=1e-12)),
+    ("PCG (Jacobi)",    ConjugateGradient(A, b, tol=1e-12, preconditioner="jacobi")),
 ]:
     x = solver.solve()
-    print(f"  {name:<14}: {len(solver.history):3d} iterations -> {[round(v, 6) for v in x.data]}")`,
+    print(f"  {name:<15}: {len(solver.history):3d} iterations -> {[round(v, 6) for v in x.data]}")`,
 
   lauchli: `from numethods import Matrix, QRGramSchmidt, QRModifiedGramSchmidt, QRHouseholder
 
@@ -51,9 +53,9 @@ for eps in [1e-2, 1e-4, 1e-6, 1e-7, 1e-8]:
     e_hh  = orth_error(QRHouseholder(L).Q)
     print(f"{eps:8.0e} | {e_cgs:14.3e} | {e_mgs:14.3e} | {e_hh:14.3e}")`,
 
-  roots: `from numethods import Bisection, RegulaFalsi, Brent, Secant, NewtonRoot, print_trace
+  roots: `from numethods import Bisection, RegulaFalsi, Brent, NewtonRoot, NewtonSystem, Broyden, print_trace
 
-# Tutorial 4: Flat-left function g(x) = x^10 - 1 on [0, 1.3]
+# 1. Tutorial 4: Flat-left 1D equation g(x) = x^10 - 1 on [0, 1.3]
 g  = lambda x: x**10 - 1
 dg = lambda x: 10 * x**9
 
@@ -67,8 +69,12 @@ for name, solver in [
     steps = solver.trace()
     print(f"{name:<24}: root = {solver.solve():.15f}  ({len(steps)} steps)")
 
-print("\\nBrent trace on f(x) = x^2 - 2:")
-print_trace(Brent(lambda x: x**2 - 2, 0, 2, tol=1e-12).trace())`,
+# 2. Multidimensional nonlinear system F(x, y) = [x^2 + y^2 - 4, x*y - 1] = 0
+F = lambda v: [v[0]**2 + v[1]**2 - 4.0, v[0] * v[1] - 1.0]
+ns = NewtonSystem(F, [2.0, 0.5], tol=1e-12)
+br = Broyden(F, [2.0, 0.5], tol=1e-12)
+print(f"\\n2D System NewtonSystem: {[round(c, 8) for c in ns.solve().data]}  ({len(ns.trace())-1} iters)")
+print(f"2D System Broyden:      {[round(c, 8) for c in br.solve().data]}  ({len(br.trace())-1} iters)")`,
 
   interp: `from numethods import NewtonInterpolation, LagrangeInterpolation, CubicSpline, chebyshev_nodes
 
@@ -91,7 +97,7 @@ for m in [6, 11, 21, 31]:
 from numethods import Matrix, PowerIteration, InversePowerIteration, RayleighQuotientIteration, QREigenvalues, SVD
 from numethods.exceptions import ConvergenceError
 
-# Tutorial 6: Complex eigenvalues via Francis double-shift QR
+# Tutorial 6: Complex eigenvalues via scale-safe Francis double-shift QR
 for name, M in [
     ("Symmetric 3x3",      Matrix([[6, 2, 1], [2, 3, 1], [1, 1, 1]])),
     ("Rotation (2x2)",     Matrix([[0, -1], [1, 0]])),
@@ -173,6 +179,56 @@ print("True parameters:   A = 2.5000,  omega = 1.3000,  phi = 0.5000")
 print(f"Fitted parameters: A = {nf.params[0]:.4f},  omega = {nf.params[1]:.4f},  phi = {nf.params[2]:.4f}")
 print(f"Converged = {nf.converged} in {len(nf.history)} LM trials\\n")
 nf.trace()`,
+
+  bvp: `import math
+from numethods import LinearBVP, ShootingBVP, FiniteDifferenceBVP
+
+# 1. Insulated thermal fin (Mixed Dirichlet-Neumann BVP): y'' - 4y = 0, y(0)=1, y'(1)=0
+xs, ys = LinearBVP(lambda x: 0.0, lambda x: -4.0, lambda x: 0.0,
+                   0.0, 1.0, 1.0, 0.0, n=40, bc=("dirichlet", "neumann")).solve()
+exact_fin = lambda x: math.cosh(2.0 * (1.0 - x)) / math.cosh(2.0)
+err_fin = max(abs(y - exact_fin(x)) for x, y in zip(xs, ys))
+print(f"LinearBVP (Dirichlet-Neumann, n=40): y(1) = {ys[-1]:.6f}, max err = {err_fin:.3e}")
+
+# 2. Nonlinear Bratu combustion BVP: y'' = -lam * exp(y), y(0)=y(1)=0
+lam = 2.0
+bratu = lambda x, y, yp: -lam * math.exp(y)
+fd = FiniteDifferenceBVP(bratu, 0.0, 1.0, 0.0, 0.0, n=50, tol=1e-11)
+xf, yf = fd.solve()
+sh = ShootingBVP(bratu, 0.0, 1.0, 0.0, 0.0, s0=0.5, s1=2.0, h=0.02, tol=1e-10)
+xs2, ys2 = sh.solve()
+print(f"\\nBratu (lambda={lam}):")
+print(f"  FiniteDifferenceBVP: y(0.5) = {yf[25]:.8f}  ({len(fd.history)-1} Newton iters)")
+print(f"  ShootingBVP (RK4):   y(0.5) = {ys2[25]:.8f}  (slope y'(0) = {sh.slope:.8f})")`,
+
+  opt: `from numethods import GoldenSection, BrentMinimize, SteepestDescent, BFGS, NewtonOptimize
+
+# 1. 1D derivative-free minimization on f(x) = x^4 - 3x^3 + 2 (exact min at x = 2.25)
+f1d = lambda x: x**4 - 3.0 * x**3 + 2.0
+gs = GoldenSection(f1d, 0.0, 4.0, tol=1e-10)
+bm = BrentMinimize(f1d, 0.0, 4.0, tol=1e-10)
+x_gs, _ = gs.solve()
+x_bm, _ = bm.solve()
+print(f"1D Minimization (exact x* = 2.25):")
+print(f"  GoldenSection : x* = {x_gs:.10f}  ({len(gs.history)} iters)")
+print(f"  BrentMinimize : x* = {x_bm:.10f}  ({len(bm.history)} iters)")
+
+# 2. 2D Rosenbrock banana valley: f(x, y) = (1 - x)^2 + 100*(y - x^2)^2
+rosen  = lambda v: (1.0 - v[0])**2 + 100.0 * (v[1] - v[0]**2)**2
+r_grad = lambda v: [-2.0 * (1.0 - v[0]) - 400.0 * v[0] * (v[1] - v[0]**2),
+                    200.0 * (v[1] - v[0]**2)]
+r_hess = lambda v: [[2.0 - 400.0 * v[1] + 1200.0 * v[0]**2, -400.0 * v[0]],
+                    [-400.0 * v[0], 200.0]]
+
+x0 = [-1.2, 1.0]
+print("\\n2D Rosenbrock from x0 = [-1.2, 1.0] (exact x* = [1, 1]):")
+for name, solver in [
+    ("SteepestDescent", SteepestDescent(rosen, x0, grad=r_grad, tol=1e-6, max_iter=5000)),
+    ("BFGS",            BFGS(rosen, x0, grad=r_grad, tol=1e-9)),
+    ("NewtonOptimize",  NewtonOptimize(rosen, x0, grad=r_grad, hess=r_hess, tol=1e-10)),
+]:
+    x_opt, f_opt = solver.solve()
+    print(f"  {name:<16}: x* = [{x_opt[0]:.6f}, {x_opt[1]:.6f}], f = {f_opt:.2e} ({len(solver.history)-1} iters)")`,
 };
 
 const sourceCache = new Map();

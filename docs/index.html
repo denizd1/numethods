@@ -6,7 +6,7 @@
   <title>numethods — Classic Numerical Methods from Scratch in Pure Python</title>
   <meta name="description" content="Interactive documentation, live browser Python laboratories, real geophysical and mathematical benchmarks, and complete API reference for numethods — a zero-dependency pure Python numerical methods library." />
   <meta property="og:title" content="numethods — Classic Numerical Methods in Pure Python" />
-  <meta property="og:description" content="Explore 11 numerical modules, 8 interactive laboratories, live in-browser Python execution, 9 structured tutorials, and full literature references." />
+  <meta property="og:description" content="Explore 13 numerical modules, 10 interactive laboratories, live in-browser Python execution, 10 structured tutorials, and full literature references." />
   <meta property="og:type" content="website" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231b4d89'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-style='italic' font-weight='bold' font-size='21' fill='white' text-anchor='middle'%3E%CE%BD%3C/text%3E%3C/svg%3E" />
 
@@ -29,7 +29,7 @@
       <a href="#top" class="brand" aria-label="numethods home">
         <span class="brand-mark" aria-hidden="true">ν</span>
         <span class="brand-name">numethods</span>
-        <span class="brand-ver">v0.2.0</span>
+        <span class="brand-ver">v0.3.0</span>
       </a>
 
       <nav class="nav-links" id="nav-links" aria-label="Primary navigation">
@@ -64,14 +64,14 @@
           <div class="hero-kicker">Pure Python Numerical Analysis · Zero Solver Dependencies</div>
           <h1>Classic numerical methods, built from scratch in pure Python.</h1>
           <p class="hero-lead">
-            <code>numethods</code> is a lightweight, object-oriented Python package implementing linear solvers,
-            orthogonal factorizations, root finders, interpolation, eigenvalues, one-sided Jacobi SVD, ODE
-            integrators, quadrature, finite differences, and Levenberg–Marquardt curve fitting—transparently
-            coded for learning, teaching, and algorithm research without NumPy or SciPy solvers.
+            <code>numethods</code> is a lightweight, object-oriented Python package implementing linear &amp; Krylov solvers,
+            orthogonal factorizations, 1D &amp; multidimensional root finders, interpolation, eigenvalues &amp; Jacobi SVD,
+            ODE/BVP solvers, unconstrained optimization, quadrature, finite differences, and Levenberg–Marquardt curve
+            fitting—transparently coded without NumPy or SciPy solvers.
           </p>
 
           <div class="hero-cta">
-            <a class="btn btn-primary" href="#labs">Explore 8 Interactive Labs</a>
+            <a class="btn btn-primary" href="#labs">Explore 10 Interactive Labs</a>
             <a class="btn btn-secondary" href="#playground">Run Real Python in Browser</a>
           </div>
 
@@ -82,11 +82,11 @@
 
           <div class="metrics-strip">
             <div class="metric">
-              <span class="metric-val">11</span>
+              <span class="metric-val">13</span>
               <span class="metric-lbl">Modules</span>
             </div>
             <div class="metric">
-              <span class="metric-val">67</span>
+              <span class="metric-val">78</span>
               <span class="metric-lbl">Public Symbols</span>
             </div>
             <div class="metric">
@@ -94,11 +94,11 @@
               <span class="metric-lbl">Dependencies</span>
             </div>
             <div class="metric">
-              <span class="metric-val">9</span>
+              <span class="metric-val">10</span>
               <span class="metric-lbl">Tutorials</span>
             </div>
             <div class="metric">
-              <span class="metric-val">3,466</span>
+              <span class="metric-val">5,050</span>
               <span class="metric-lbl">Pure Python LOC</span>
             </div>
           </div>
@@ -137,8 +137,8 @@
           <h2>Readable implementations without sacrificing numerical rigor.</h2>
           <p>
             Every module uses plain Python floats and list-of-lists, yet incorporates the same stability
-            defenses found in production numerical libraries—scale-aware pivoting, orthogonal projections,
-            barycentric evaluation, and adaptive error control.
+            defenses found in production numerical libraries—scale-aware pivoting, backward-error stopping,
+            overflow-safe QR/SVD scaling, log-space barycentric weights, and adaptive error control.
           </p>
         </div>
 
@@ -154,17 +154,17 @@
           <article class="principle-card">
             <h3>Never Squaring the Condition Number</h3>
             <p>
-              <code>SVD</code> applies one-sided Hestenes–Jacobi rotations directly to <em>A</em> (never forming <em>A</em><sup>T</sup><em>A</em>), and <code>NonlinearFit</code> solves Levenberg–Marquardt steps via augmented Householder QR (never forming <em>J</em><sup>T</sup><em>J</em>).
+              <code>SVD</code> applies scale-safe one-sided Hestenes–Jacobi rotations directly to <em>A</em> (never forming <em>A</em><sup>T</sup><em>A</em>), and <code>NonlinearFit</code> solves Levenberg–Marquardt steps via augmented Householder QR (never forming <em>J</em><sup>T</sup><em>J</em>).
             </p>
-            <div class="principle-ref"><a href="https://github.com/denizd1/numethods/blob/main/numethods/eigen.py#L488-L542" target="_blank" rel="noopener noreferrer">eigen.py · SVD</a> &amp; <a href="https://github.com/denizd1/numethods/blob/main/numethods/fitting.py#L264-L270" target="_blank" rel="noopener noreferrer">fitting.py · _lm_step</a></div>
+            <div class="principle-ref"><a href="https://github.com/denizd1/numethods/blob/main/numethods/eigen.py#L501-L591" target="_blank" rel="noopener noreferrer">eigen.py · SVD</a> &amp; <a href="https://github.com/denizd1/numethods/blob/main/numethods/fitting.py#L296-L301" target="_blank" rel="noopener noreferrer">fitting.py · _lm_step</a></div>
           </article>
 
           <article class="principle-card">
-            <h3>Uniform Relative Stopping Criteria</h3>
+            <h3>Scale-Invariant Stopping &amp; Overflow Guards</h3>
             <p>
-              Iterative linear, root-finding, eigenvalue, and quadrature solvers check |Δ| ≤ tol · (1 + |value|), transitioning smoothly between absolute accuracy near zero and relative accuracy at large magnitudes.
+              Linear iterative solvers check backward error ‖<em>Ax</em> − <em>b</em>‖<sub>2</sub> ≤ tol·(‖<em>b</em>‖<sub>2</sub> + ‖<em>A</em>‖<sub><em>F</em></sub>‖<em>x</em>‖<sub>2</sub>); <code>QREigenvalues</code> and <code>SVD</code> normalize by max|<em>A</em>|; <code>LagrangeInterpolation</code> computes log-space weights.
             </p>
-            <div class="principle-ref"><a href="https://github.com/denizd1/numethods/blob/main/numethods/utils.py#L9-L11" target="_blank" rel="noopener noreferrer">numethods/utils.py · relative_tolerance_reached()</a></div>
+            <div class="principle-ref"><a href="https://github.com/denizd1/numethods/blob/main/numethods/solvers.py#L205-L218" target="_blank" rel="noopener noreferrer">solvers.py · _converged</a> · <a href="https://github.com/denizd1/numethods/blob/main/numethods/interpolation.py#L58-L138" target="_blank" rel="noopener noreferrer">interpolation.py</a></div>
           </article>
 
           <article class="principle-card">
@@ -178,9 +178,9 @@
           <article class="principle-card">
             <h3>Inspectable Step Traces &amp; Consistent API</h3>
             <p>
-              Solvers expose uniform <code>.solve()</code>, <code>.integrate()</code>, <code>.evaluate()</code>, and <code>.trace()</code> interfaces; direct factorizations accept <code>record_steps=True</code> to inspect intermediate elimination matrices on demand.
+              Solvers expose uniform <code>.solve()</code>, <code>.integrate()</code>, <code>.evaluate()</code>, and structured <code>.trace(print_output=True)</code> interfaces that return iteration histories programmatically as well as formatted tables.
             </p>
-            <div class="principle-ref"><a href="https://github.com/denizd1/numethods/blob/main/numethods/solvers.py#L24-L35" target="_blank" rel="noopener noreferrer">solvers.py</a> · <a href="https://github.com/denizd1/numethods/blob/main/numethods/roots.py#L361-L377" target="_blank" rel="noopener noreferrer">roots.py · print_trace</a></div>
+            <div class="principle-ref"><a href="https://github.com/denizd1/numethods/blob/main/numethods/solvers.py#L15-L105" target="_blank" rel="noopener noreferrer">solvers.py</a> · <a href="https://github.com/denizd1/numethods/blob/main/numethods/roots.py#L618-L634" target="_blank" rel="noopener noreferrer">roots.py · print_trace</a></div>
           </article>
 
           <article class="principle-card">
@@ -202,64 +202,72 @@
             <div class="arch-col">
               <div class="arch-col-title">Layer 0 · Foundation</div>
               <a class="arch-mod" href="#api" data-jump-mod="linalg">
-                <div class="arch-mod-name"><span>linalg.py</span><span class="arch-mod-loc">368 LOC</span></div>
+                <div class="arch-mod-name"><span>linalg.py</span><span class="arch-mod-loc">373 LOC</span></div>
                 <div class="arch-mod-desc"><code>Matrix</code>, <code>Vector</code>, norms, condition numbers, forward/backward substitution.</div>
               </a>
               <a class="arch-mod" href="#api" data-jump-mod="exceptions">
-                <div class="arch-mod-name"><span>exceptions.py</span><span class="arch-mod-loc">28 LOC</span></div>
+                <div class="arch-mod-name"><span>exceptions.py</span><span class="arch-mod-loc">27 LOC</span></div>
                 <div class="arch-mod-desc">7 structured numerical exception classes under <code>NumericalError</code>.</div>
               </a>
               <a class="arch-mod" href="https://github.com/denizd1/numethods/blob/main/numethods/utils.py" target="_blank" rel="noopener noreferrer">
-                <div class="arch-mod-name"><span>utils.py</span><span class="arch-mod-loc">26 LOC</span></div>
+                <div class="arch-mod-name"><span>utils.py</span><span class="arch-mod-loc">25 LOC</span></div>
                 <div class="arch-mod-desc"><code>EPS</code>, <code>pivot_tolerance</code>, <code>relative_tolerance_reached</code>.</div>
               </a>
             </div>
 
             <div class="arch-col">
-              <div class="arch-col-title">Layer 1 · Linear &amp; QR</div>
+              <div class="arch-col-title">Layer 1 · Linear &amp; Spectral</div>
               <a class="arch-mod" href="#api" data-jump-mod="solvers">
-                <div class="arch-mod-name"><span>solvers.py</span><span class="arch-mod-loc">337 LOC</span></div>
-                <div class="arch-mod-desc">LU (partial pivoting), Gauss-Jordan, Cholesky, Jacobi, Gauss-Seidel, SOR.</div>
+                <div class="arch-mod-name"><span>solvers.py</span><span class="arch-mod-loc">501 LOC</span></div>
+                <div class="arch-mod-desc">LU (partial pivoting), Gauss-Jordan, Cholesky, Jacobi, GS, SOR, <code>ConjugateGradient</code>.</div>
               </a>
               <a class="arch-mod" href="#api" data-jump-mod="orthogonal">
-                <div class="arch-mod-name"><span>orthogonal.py</span><span class="arch-mod-loc">150 LOC</span></div>
+                <div class="arch-mod-name"><span>orthogonal.py</span><span class="arch-mod-loc">149 LOC</span></div>
                 <div class="arch-mod-desc">Classical GS, Modified GS, Householder QR, <code>QRSolver</code>, <code>LeastSquaresSolver</code>.</div>
               </a>
               <a class="arch-mod" href="#api" data-jump-mod="eigen">
-                <div class="arch-mod-name"><span>eigen.py</span><span class="arch-mod-loc">562 LOC</span></div>
-                <div class="arch-mod-desc">Power, Shifted Inverse, RQI, Francis Double-Shift QR, One-Sided Jacobi SVD.</div>
+                <div class="arch-mod-name"><span>eigen.py</span><span class="arch-mod-loc">591 LOC</span></div>
+                <div class="arch-mod-desc">Power, Shifted Inverse, RQI, Scale-Safe Francis Double-Shift QR, Jacobi SVD.</div>
               </a>
             </div>
 
             <div class="arch-col">
               <div class="arch-col-title">Layer 2 · Analysis &amp; Calculus</div>
               <a class="arch-mod" href="#api" data-jump-mod="roots">
-                <div class="arch-mod-name"><span>roots.py</span><span class="arch-mod-loc">378 LOC</span></div>
-                <div class="arch-mod-desc">Bisection, Regula Falsi (Illinois), Brent, Fixed-Point, Secant, Newton.</div>
+                <div class="arch-mod-name"><span>roots.py</span><span class="arch-mod-loc">634 LOC</span></div>
+                <div class="arch-mod-desc">1D Bisection–Brent–Newton plus multidimensional <code>NewtonSystem</code> &amp; <code>Broyden</code>.</div>
               </a>
               <a class="arch-mod" href="#api" data-jump-mod="interpolation">
-                <div class="arch-mod-name"><span>interpolation.py</span><span class="arch-mod-loc">226 LOC</span></div>
-                <div class="arch-mod-desc">Newton divided diffs, Barycentric Lagrange, Chebyshev nodes, Cubic Splines.</div>
+                <div class="arch-mod-name"><span>interpolation.py</span><span class="arch-mod-loc">254 LOC</span></div>
+                <div class="arch-mod-desc">Newton DD, Log-Scaled Barycentric Lagrange, Chebyshev nodes, Cubic Splines.</div>
               </a>
               <a class="arch-mod" href="#api" data-jump-mod="quadrature">
-                <div class="arch-mod-name"><span>quadrature.py</span><span class="arch-mod-loc">210 LOC</span></div>
+                <div class="arch-mod-name"><span>quadrature.py</span><span class="arch-mod-loc">209 LOC</span></div>
                 <div class="arch-mod-desc">Trapezoidal, Simpson, n-point Gauss-Legendre, Adaptive Simpson, Romberg.</div>
               </a>
               <a class="arch-mod" href="#api" data-jump-mod="differentiation">
-                <div class="arch-mod-name"><span>differentiation.py</span><span class="arch-mod-loc">74 LOC</span></div>
+                <div class="arch-mod-name"><span>differentiation.py</span><span class="arch-mod-loc">73 LOC</span></div>
                 <div class="arch-mod-desc">1st–4th order finite differences, 2nd derivative, Richardson extrapolation.</div>
               </a>
             </div>
 
             <div class="arch-col">
-              <div class="arch-col-title">Layer 3 · Systems &amp; Modeling</div>
+              <div class="arch-col-title">Layer 3 · DEs, Opt &amp; Fitting</div>
               <a class="arch-mod" href="#api" data-jump-mod="ode">
-                <div class="arch-mod-name"><span>ode.py</span><span class="arch-mod-loc">497 LOC</span></div>
+                <div class="arch-mod-name"><span>ode.py</span><span class="arch-mod-loc">552 LOC</span></div>
                 <div class="arch-mod-desc">11 IVP solvers: Euler–RK4, Implicit Newton, Adams multistep, RK45, Dormand-Prince.</div>
               </a>
+              <a class="arch-mod" href="#api" data-jump-mod="bvp">
+                <div class="arch-mod-name"><span>bvp.py</span><span class="arch-mod-loc">406 LOC</span></div>
+                <div class="arch-mod-desc"><code>LinearBVP</code> (Dirichlet/Neumann), <code>ShootingBVP</code>, damped <code>FiniteDifferenceBVP</code>.</div>
+              </a>
+              <a class="arch-mod" href="#api" data-jump-mod="optimization">
+                <div class="arch-mod-name"><span>optimization.py</span><span class="arch-mod-loc">567 LOC</span></div>
+                <div class="arch-mod-desc"><code>GoldenSection</code>, <code>BrentMinimize</code>, <code>SteepestDescent</code>, <code>BFGS</code>, <code>NewtonOptimize</code>.</div>
+              </a>
               <a class="arch-mod" href="#api" data-jump-mod="fitting">
-                <div class="arch-mod-name"><span>fitting.py</span><span class="arch-mod-loc">467 LOC</span></div>
-                <div class="arch-mod-desc">Scaled <code>PolyFit</code>, custom-basis <code>LinearFit</code>, <code>ExpFit</code>, Levenberg–Marquardt <code>NonlinearFit</code>.</div>
+                <div class="arch-mod-name"><span>fitting.py</span><span class="arch-mod-loc">504 LOC</span></div>
+                <div class="arch-mod-desc">Scaled <code>PolyFit</code>, <code>LinearFit</code>, <code>ExpFit</code>, boundary-safe LM <code>NonlinearFit</code>.</div>
               </a>
             </div>
           </div>
@@ -267,7 +275,7 @@
       </div>
     </section>
 
-    <!-- Section 2: 8 Interactive Numerical Laboratories -->
+    <!-- Section 2: 10 Interactive Numerical Laboratories -->
     <section id="labs" class="section">
       <div class="container">
         <div class="section-head">
@@ -281,7 +289,7 @@
         </div>
 
         <div class="lab-nav" id="lab-nav" role="tablist" aria-label="Interactive laboratories">
-          <button class="lab-tab active" data-lab="linear" role="tab" aria-selected="true"><span class="lab-tab-idx">01</span> Linear Systems</button>
+          <button class="lab-tab active" data-lab="linear" role="tab" aria-selected="true"><span class="lab-tab-idx">01</span> Linear &amp; CG</button>
           <button class="lab-tab" data-lab="qr" role="tab" aria-selected="false"><span class="lab-tab-idx">02</span> QR &amp; Orthogonality</button>
           <button class="lab-tab" data-lab="roots" role="tab" aria-selected="false"><span class="lab-tab-idx">03</span> Root Finding</button>
           <button class="lab-tab" data-lab="interp" role="tab" aria-selected="false"><span class="lab-tab-idx">04</span> Interpolation</button>
@@ -289,6 +297,8 @@
           <button class="lab-tab" data-lab="ode" role="tab" aria-selected="false"><span class="lab-tab-idx">06</span> ODE Solvers</button>
           <button class="lab-tab" data-lab="calc" role="tab" aria-selected="false"><span class="lab-tab-idx">07</span> Diff &amp; Quadrature</button>
           <button class="lab-tab" data-lab="fitting" role="tab" aria-selected="false"><span class="lab-tab-idx">08</span> Curve Fitting</button>
+          <button class="lab-tab" data-lab="bvp" role="tab" aria-selected="false"><span class="lab-tab-idx">09</span> Boundary Values</button>
+          <button class="lab-tab" data-lab="opt" role="tab" aria-selected="false"><span class="lab-tab-idx">10</span> Optimization</button>
         </div>
 
         <div id="lab-stage" class="lab-shell" role="tabpanel">
@@ -315,14 +325,16 @@
             <div class="playground-left">
               <label for="py-preset" class="sr-only">Choose Python example preset</label>
               <select id="py-preset" aria-label="Choose Python example preset">
-                <option value="linear">demo.py — Linear Solvers (LU, Cholesky, Jacobi, GS, SOR)</option>
+                <option value="linear">demo.py — Linear Solvers &amp; Conjugate Gradient (LU, Cholesky, SOR, CG/PCG)</option>
                 <option value="lauchli">Tutorial 3 — Läuchli Matrix: CGS vs MGS vs Householder</option>
-                <option value="roots">Tutorial 4 — Root-Finding Trace (x^10 - 1 &amp; Brent)</option>
+                <option value="roots">Tutorial 4 — 1D Root Finding (Brent) &amp; 2D Systems (NewtonSystem, Broyden)</option>
                 <option value="interp">Tutorial 5 — Runge Phenomenon, Chebyshev &amp; Cubic Spline</option>
-                <option value="eigen">Tutorial 6 — Francis Double-Shift QR &amp; One-Sided Jacobi SVD</option>
+                <option value="eigen">Tutorial 6 — Scale-Safe Francis QR &amp; One-Sided Jacobi SVD</option>
                 <option value="ode_stiff">Tutorial 7 — Stiff ODE &amp; Radioactive Decay Chain</option>
                 <option value="quad_grav">Tutorial 8 — Gravity Anomaly Quadrature &amp; Kink Singularity</option>
                 <option value="fit_lm">Tutorial 9 — Levenberg-Marquardt Nonlinear Fit &amp; Borehole Gradient</option>
+                <option value="bvp">Tutorial 10A — Two-Point BVPs (LinearBVP Neumann, Bratu FD &amp; Shooting)</option>
+                <option value="opt">Tutorial 10B — Optimization (Golden, BrentMinimize, BFGS, NewtonOptimize)</option>
               </select>
               <button id="py-run-btn" class="btn btn-primary btn-sm" type="button">▶ Run Python</button>
               <button id="py-reset-btn" class="btn btn-secondary btn-sm" type="button">Reset</button>
@@ -361,12 +373,12 @@
       </div>
     </section>
 
-    <!-- Section 4: Structured 9-Notebook Tutorial Series -->
+    <!-- Section 4: Structured 10-Notebook Tutorial Series -->
     <section id="tutorials" class="section">
       <div class="container">
         <div class="section-head">
           <span class="section-num">04 / Structured Curriculum</span>
-          <h2>Nine hands-on Jupyter tutorials, from vector norms to nonlinear least squares.</h2>
+          <h2>Ten hands-on Jupyter tutorials, from vector norms to BVPs and optimization.</h2>
           <p>
             Each notebook combines formal mathematical derivations, convergence and error proofs, step-by-step
             <code>numethods</code> code, and applied physics or geophysics case studies.
@@ -387,13 +399,13 @@
           <h2>Every exported class, function, and exception in <code>numethods.__all__</code>.</h2>
           <p>
             Inspect exact Python signatures, numerical notes, and direct links to the live source implementation
-            for all 67 public symbols across 11 modules.
+            for all 78 public symbols across 13 modules.
           </p>
         </div>
 
         <div class="api-toolbar">
           <label for="api-search" class="sr-only">Search API symbols</label>
-          <input id="api-search" class="api-search" type="text" placeholder="Filter by class, method, or concept (e.g. Brent, SVD, spline, QR)..." />
+          <input id="api-search" class="api-search" type="text" placeholder="Filter by class, method, or concept (e.g. BFGS, BVP, CG, SVD, spline)..." />
           <div id="api-filters" class="api-filters" role="group" aria-label="Filter API by module"></div>
         </div>
 
@@ -441,7 +453,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <div>
-        <strong class="mono" style="color:var(--ink);">numethods v0.2.0</strong> · MIT License · Copyright © 2025–2026 Deniz Dönmez (<code>denizd1</code>)
+        <strong class="mono" style="color:var(--ink);">numethods v0.3.0</strong> · MIT License · Copyright © 2025–2026 Deniz Dönmez (<code>denizd1</code>)
       </div>
       <div class="footer-links">
         <a href="https://github.com/denizd1/numethods" target="_blank" rel="noopener noreferrer">Repository</a>

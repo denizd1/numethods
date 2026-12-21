@@ -25,24 +25,27 @@ This package comes with a set of Jupyter notebooks designed as a structured tuto
 - **Jacobi** iterative method: `Jacobi`
 - **Gauss-Seidel** iterative method: `GaussSeidel`
 - **Successive over-relaxation**: `SOR`
+- **Conjugate Gradient** (SPD, optional `"jacobi"` diagonal preconditioning): `ConjugateGradient`
 - **Cholesky** factorization (SPD): `Cholesky`
 
 `LUDecomposition`, `GaussJordan` and `Cholesky` accept `record_steps=True` to keep the
 intermediate matrices for `.trace()` (off by default because it costs O(n³) extra work).
 
-### Root-finding
+### Root-finding & Nonlinear Systems
 
 - **Bisection**: `Bisection`
 - **Regula falsi** (Illinois variant by default): `RegulaFalsi`
 - **Brent's method** (bracketing + inverse quadratic interpolation): `Brent`
 - **Fixed-Point Iteration**: `FixedPoint`
 - **Secant**: `Secant`
-- **Newton's method** (for roots): `NewtonRoot`
+- **Newton's method** (for scalar roots): `NewtonRoot`
+- **Multidimensional Newton's method** ($F(\mathbf{x}) = \mathbf{0}$, analytical or FD Jacobian + Armijo damping): `NewtonSystem`
+- **Good Broyden quasi-Newton method** ($O(n^2)$ Sherman–Morrison inverse Jacobian updates): `Broyden`
 
 ### Interpolation
 
 - **Newton** (divided differences, `add_point`): `NewtonInterpolation`
-- **Lagrange** polynomials (barycentric evaluation, `add_point`): `LagrangeInterpolation`
+- **Lagrange** polynomials (log-scaled barycentric evaluation, `add_point`): `LagrangeInterpolation`
 - **Cubic splines** (natural or clamped): `CubicSpline`
 - **Chebyshev nodes**: `chebyshev_nodes`
 
@@ -59,12 +62,12 @@ intermediate matrices for `.trace()` (off by default because it costs O(n³) ext
 - **Power Iteration** (dominant eigenvalue/vector): `PowerIteration`
 - **Inverse Power Iteration** (optionally shifted, factorizes once): `InversePowerIteration`
 - **Rayleigh Quotient Iteration**: `RayleighQuotientIteration`
-- **QR algorithm** (Hessenberg reduction + Francis double-shift steps, complex
+- **QR algorithm** (Hessenberg reduction + Francis double-shift steps, overflow/underflow scaling, complex
   eigenvalues supported; `shifted=False` gives the basic unshifted iteration): `QREigenvalues`
 
 ### Singular Value Decomposition
 
-- **Thin SVD** via one-sided Jacobi rotations (works on \(A\) directly, never forms \(A^T A\)): `SVD`
+- **Thin SVD** via one-sided Jacobi rotations (works on \(A\) directly, never forms \(A^T A\), overflow/underflow scaled): `SVD`
 
 ### ODE solvers
 
@@ -82,6 +85,21 @@ intermediate matrices for `.trace()` (off by default because it costs O(n³) ext
 - **Predictor-Corrector** (AB2 predictor + trapezoidal corrector, PECE): `PredictorCorrector`
 - **Adaptive Runge–Kutta–Fehlberg 4(5)**: `RK45`
 - **Adaptive Dormand–Prince 5(4)** (FSAL): `DormandPrince`
+
+### Boundary Value Problems (BVP)
+
+**Two-point boundary value problem solvers** for \( y'' = f(x, y, y') \) on \([a, b]\).
+
+- **Linear 2nd-order BVP** (Dirichlet or 2nd-order ghost-point Neumann BCs, $O(n)$ pivoted tridiagonal solve): `LinearBVP`
+- **Nonlinear Shooting BVP** (RK4 or Dormand–Prince paired with Brent/Secant slope root-finding): `ShootingBVP`
+- **Nonlinear Finite-Difference BVP** (central differences + damped $O(n)$ tridiagonal Newton iteration): `FiniteDifferenceBVP`
+
+### Numerical Optimization
+
+- **1D derivative-free minimization**: `GoldenSection`, `BrentMinimize`
+- **Steepest Descent** (Armijo backtracking line search + Barzilai–Borwein step heuristic): `SteepestDescent`
+- **BFGS quasi-Newton** (scaled inverse-Hessian rank-2 updates, analytical or FD gradient): `BFGS`
+- **Modified Newton Optimization** (Cholesky Hessian shift for non-convex regions + Armijo line search): `NewtonOptimize`
 
 ### Quadrature (Numerical Integration)
 
@@ -108,7 +126,7 @@ When `h` is omitted, each formula uses a step close to its optimum,
 - **Polynomial least squares fit** (scaled variable for good conditioning): `PolyFit`
 - **Linear regression with custom basis functions**: `LinearFit`
 - **Exponential fit** (via log transform): `ExpFit`
-- **Nonlinear least squares (Levenberg-Marquardt)**: `NonlinearFit`
+- **Nonlinear least squares (Levenberg-Marquardt)** (damped QR, boundary-safe Jacobian): `NonlinearFit`
 - Plot helpers `plot_fit`, `plot_residuals` (accept an existing matplotlib `ax`)
 
 ### Matrix & Vector utilities
@@ -147,10 +165,14 @@ python -m pytest
 
 - All algorithms are implemented without relying on external linear algebra solvers.
 - Uses plain Python floats and list-of-lists for matrices/vectors.
-- Iterative methods use the relative stopping test `|Δ| ≤ tol (1 + |value|)`; singularity
-  and rank tests are scale-aware (`n · eps · max|a_ij|`), so they do not depend on units.
-  The shifted QR algorithm deflates at machine precision.
+- Iterative linear solvers use the scale-invariant backward-error test
+  `||Ax - b||_2 ≤ tol · (||A||_F ||x||_2 + ||b||_2)`; scalar iterative methods use
+  `|Δ| ≤ tol (1 + |value|)`; singularity and rank tests are scale-aware (`n · eps · max|a_ij|`),
+  so results do not depend on units. `QREigenvalues` and `SVD` scale internally by `max|a_ij|`
+  to prevent overflow/underflow at extreme scales, and `LagrangeInterpolation` normalizes
+  barycentric weights in log space.
+- All `.trace()` methods return structured trace records (pass `print_output=False` to
+  suppress printing on solvers that format tables).
 - ODE implicit solvers use Newton’s method with a finite-difference Jacobian approximation
-  and raise `ConvergenceError` if Newton fails.
-- Curve fitting supports polynomial, linear basis, exponential, and general nonlinear regression.
-- Visualization requires `matplotlib`.
+  (configurable `newton_tol` / `newton_max_iter`) and raise `ConvergenceError` if Newton fails.
+- Visualization requires optional `matplotlib`.

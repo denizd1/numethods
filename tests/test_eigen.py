@@ -143,3 +143,18 @@ def test_svd_small_singular_values_are_accurate():
     s = SVD(A).singular_values()
     assert s[0] == pytest.approx(math.sqrt(2 + eps**2), rel=1e-14)
     assert s[1] == pytest.approx(eps, rel=1e-6)
+
+
+@pytest.mark.parametrize("scale", [1e-160, 1e160])
+def test_qr_and_svd_survive_extreme_scales(scale):
+    M = scale * Matrix([[4, 1, 1], [1, 3, 0], [1, 0, 2]])
+    ref_ev = QREigenvalues(Matrix([[4, 1, 1], [1, 3, 0], [1, 0, 2]])).eigenvalues()
+    ev = QREigenvalues(M).eigenvalues()
+    for a, b in zip(ev, ref_ev):
+        assert a == pytest.approx(scale * b, rel=1e-11)
+
+    U, S, V = SVD(M).solve()
+    ref_s = SVD(Matrix([[4, 1, 1], [1, 3, 0], [1, 0, 2]])).singular_values()
+    for a, b in zip(S, ref_s):
+        assert a == pytest.approx(scale * b, rel=1e-11)
+    assert all(math.isfinite(v) for v in S)

@@ -270,22 +270,23 @@ def demo_fitting():
         model, x, y, init_params=[1.0, 0.8], lam=1e-3, max_iter=50, verbose=True
     )
 
-    # Plot all fits
-    plot_fit(
-        x,
-        y,
-        [poly, lin, expfit, nonlin],
-        labels=["Polynomial", "Linear (1,x)", "Exponential", "Nonlinear"],
-    )
-
-    # Line plot (current style)
-    plot_residuals(
-        x,
-        y,
-        [poly, lin, expfit, nonlin],
-        labels=["Polynomial", "Linear (1,x)", "Exponential", "Nonlinear"],
-        mode="line",
-    )
+    # Plot all fits if optional matplotlib is installed
+    try:
+        plot_fit(
+            x,
+            y,
+            [poly, lin, expfit, nonlin],
+            labels=["Polynomial", "Linear (1,x)", "Exponential", "Nonlinear"],
+        )
+        plot_residuals(
+            x,
+            y,
+            [poly, lin, expfit, nonlin],
+            labels=["Polynomial", "Linear (1,x)", "Exponential", "Nonlinear"],
+            mode="line",
+        )
+    except ImportError:
+        print("Skipping matplotlib plots (install with `pip install matplotlib`).")
     poly.summary()
     poly.trace()
     lin.summary()
@@ -295,14 +296,52 @@ def demo_fitting():
     nonlin.summary()
     nonlin.trace()
 
-    # Bar chart of absolute residuals
-    # plot_residuals(
-    #     x,
-    #     y,
-    #     [poly, expfit, nonlin],
-    #     labels=["Polynomial", "Exponential", "Nonlinear"],
-    #     mode="bar",
-    # )
+
+def demo_v03_methods():
+    from numethods import (
+        ConjugateGradient,
+        NewtonSystem,
+        Broyden,
+        LinearBVP,
+        ShootingBVP,
+        FiniteDifferenceBVP,
+        GoldenSection,
+        BrentMinimize,
+        SteepestDescent,
+        BFGS,
+        NewtonOptimize,
+    )
+
+    print("\n=== Conjugate Gradient (SPD) ===")
+    A = Matrix([[4, -1, 0], [-1, 4, -1], [0, -1, 3]])
+    b = Vector([15, 10, 10])
+    cg = ConjugateGradient(A, b, tol=1e-12)
+    print("CG:", cg.solve(), f"in {len(cg.history) - 1} steps")
+
+    print("\n=== Nonlinear Systems (NewtonSystem & Broyden) ===")
+    # Circle x^2 + y^2 = 4 intersecting hyperbola x*y = 1
+    F = lambda v: [v[0] ** 2 + v[1] ** 2 - 4.0, v[0] * v[1] - 1.0]
+    print("NewtonSystem:", NewtonSystem(F, [2.0, 0.5]).solve())
+    print("Broyden:     ", Broyden(F, [2.0, 0.5]).solve())
+
+    print("\n=== Boundary Value Problems (BVP) ===")
+    # Linear BVP: y'' + y = 0, y(0) = 0, y(pi/2) = 1 -> exact y(x) = sin(x)
+    xs, ys = LinearBVP(lambda x: 0.0, lambda x: 1.0, lambda x: 0.0, 0.0, math.pi / 2, 0.0, 1.0, n=40).solve()
+    print(f"LinearBVP max err vs sin(x): {max(abs(y - math.sin(x)) for x, y in zip(xs, ys)):.3e}")
+    # Nonlinear Bratu BVP: y'' = -exp(y), y(0)=0, y(1)=0
+    xs_s, ys_s = ShootingBVP(lambda x, y, yp: -math.exp(y), 0.0, 1.0, 0.0, 0.0, s0=0.0, s1=1.0).solve()
+    xs_f, ys_f = FiniteDifferenceBVP(lambda x, y, yp: -math.exp(y), 0.0, 1.0, 0.0, 0.0, n=50).solve()
+    print(f"Bratu midpoint y(0.5): Shooting={ys_s[len(ys_s)//2]:.6f}, FD-Newton={ys_f[len(ys_f)//2]:.6f}")
+
+    print("\n=== Optimization (1D & Rosenbrock 2D) ===")
+    x_gs, _ = GoldenSection(lambda x: (x - 2.0) ** 2 + math.sin(x), 0.0, 4.0).solve()
+    x_br, _ = BrentMinimize(lambda x: (x - 2.0) ** 2 + math.sin(x), 0.0, 4.0).solve()
+    print(f"1D min: GoldenSection={x_gs:.8f}, BrentMinimize={x_br:.8f}")
+    rosen = lambda v: (1.0 - v[0]) ** 2 + 100.0 * (v[1] - v[0] ** 2) ** 2
+    x_sd, _ = SteepestDescent(rosen, [-1.2, 1.0], tol=1e-6, max_iter=5000).solve()
+    x_bf, _ = BFGS(rosen, [-1.2, 1.0], tol=1e-8).solve()
+    x_nw, _ = NewtonOptimize(rosen, [-1.2, 1.0], tol=1e-10).solve()
+    print("Rosenbrock BFGS:", x_bf, "| NewtonOptimize:", x_nw, "| SteepestDescent:", x_sd)
 
 
 if __name__ == "__main__":
@@ -315,3 +354,4 @@ if __name__ == "__main__":
     demo_ode()
     demo_differentiation()
     demo_fitting()
+    demo_v03_methods()

@@ -60,35 +60,62 @@ class LagrangeInterpolation:
     barycentric formula
 
         p(t) = sum_i w_i y_i / (t - x_i)  /  sum_i w_i / (t - x_i),
-        w_i = 1 / prod_{j != i} (x_i - x_j).
+        w_i = C / prod_{j != i} (x_i - x_j).
 
-    The weights cost O(n^2) once; each evaluation then costs O(n) and is
-    numerically stable. ``add_point`` updates the weights in O(n).
+    Weights are stored in log-magnitude + sign form and normalized so
+    ``max(|w_i|) == 1``, preventing floating-point overflow or underflow for
+    large node counts or narrow intervals (Berrut & Trefethen, 2004).
+    Construction costs O(n^2) once; evaluation and ``add_point`` cost O(n).
     """
 
     def __init__(self, x: List[float], y: List[float]):
         self.x, self.y = _validate_nodes(x, y)
         n = len(self.x)
-        self.weights = []
+        self._log_w: List[float] = []
+        self._sign_w: List[int] = []
         for i in range(n):
-            p = 1.0
+            xi = self.x[i]
+            log_p = 0.0
+            sign = 1
             for j in range(n):
                 if j != i:
-                    p *= self.x[i] - self.x[j]
-            self.weights.append(1.0 / p)
+                    diff = xi - self.x[j]
+                    if diff < 0.0:
+                        sign = -sign
+                    log_p += math.log(abs(diff))
+            self._log_w.append(-log_p)
+            self._sign_w.append(sign)
+        self.weights: List[float] = []
+        self._refresh_weights()
+
+    def _refresh_weights(self) -> None:
+        max_log = max(self._log_w)
+        self.weights = [
+            s * math.exp(lw - max_log)
+            for s, lw in zip(self._sign_w, self._log_w)
+        ]
 
     def add_point(self, x: float, y: float) -> None:
         """Add one interpolation node (O(n) weight update)."""
         x = float(x)
         if x in self.x:
             raise ValueError("x values must be distinct")
-        p = 1.0
+        log_new = 0.0
+        sign_new = 1
         for i, xi in enumerate(self.x):
-            self.weights[i] /= xi - x
-            p *= x - xi
+            diff_i = xi - x
+            if diff_i < 0.0:
+                self._sign_w[i] = -self._sign_w[i]
+            else:
+                sign_new = -sign_new
+            ld = math.log(abs(diff_i))
+            self._log_w[i] -= ld
+            log_new -= ld
         self.x.append(x)
         self.y.append(float(y))
-        self.weights.append(1.0 / p)
+        self._log_w.append(log_new)
+        self._sign_w.append(sign_new)
+        self._refresh_weights()
 
     def basis(self, i: int, t: float) -> float:
         """Value of the Lagrange basis polynomial L_i(t)."""
@@ -120,6 +147,8 @@ def chebyshev_nodes(n: int, a: float = -1.0, b: float = 1.0) -> List[float]:
     """
     if n < 1:
         raise ValueError("n must be at least 1")
+    if a >= b:
+        raise ValueError("Require a < b")
     mid, half = 0.5 * (a + b), 0.5 * (b - a)
     return [mid + half * math.cos((2 * k + 1) * math.pi / (2 * n)) for k in reversed(range(n))]
 

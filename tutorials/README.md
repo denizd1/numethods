@@ -18,7 +18,7 @@ This package comes with a set of Jupyter notebooks designed as a structured tuto
    - Gaussian elimination and Gauss–Jordan.
    - LU decomposition with partial pivoting (PA = LU), determinant, step trace.
    - Cholesky decomposition.
-   - Iterative methods: Jacobi, Gauss-Seidel and SOR.
+   - Iterative methods: Jacobi, Gauss-Seidel, SOR, and Conjugate Gradient (with Jacobi preconditioning).
    - Examples with `numethods.solvers`.
 
 3. [Tutorial 3: Orthogonalization and QR Factorization](./tutorial3_orthogonalization.ipynb)
@@ -37,6 +37,7 @@ This package comes with a set of Jupyter notebooks designed as a structured tuto
    - Newton’s method.
    - Secant method.
    - Regula falsi (Illinois) and Brent's method.
+   - Multidimensional nonlinear systems: `NewtonSystem` and `Broyden`.
    - Convergence analysis and error behavior.
    - Trace outputs for iteration history.
    - Examples with `numethods.roots`.
@@ -93,3 +94,10 @@ This package comes with a set of Jupyter notebooks designed as a structured tuto
    - Nonlinear least squares: Levenberg-Marquardt.
    - Overfitting and underfitting (AIC / AICc).
    - Application and example.
+
+10. [Tutorial 10: Boundary Value Problems & Numerical Optimization](./tutorial10_bvp_optimization.ipynb)
+
+    - Linear 2nd-order BVPs with Dirichlet and ghost-point Neumann boundary conditions (`LinearBVP`).
+    - Nonlinear BVPs: Shooting (`ShootingBVP`) vs. tridiagonal finite-difference Newton (`FiniteDifferenceBVP`) on the Bratu combustion problem.
+    - 1D derivative-free minimization: `GoldenSection` vs. `BrentMinimize`.
+    - Multidimensional unconstrained optimization: `SteepestDescent`, `BFGS`, and modified-Hessian `NewtonOptimize` on the Rosenbrock valley.

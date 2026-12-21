@@ -28,6 +28,14 @@ def test_vector_norms():
 def test_vector_dot_dimension_mismatch_raises_value_error():
     with pytest.raises(ValueError):
         Vector([1, 2]).dot(Vector([1]))
+    with pytest.raises(TypeError):
+        _ = Vector([1, 2]) + [1, 2]
+    with pytest.raises(TypeError):
+        Vector([1, 2]).dot([1, 2])
+    with pytest.raises(TypeError):
+        _ = True * Vector([1, 2])
+    with pytest.raises(TypeError):
+        _ = True * Matrix([[1, 2]])
 
 
 def test_matrix_indexing_and_rows():

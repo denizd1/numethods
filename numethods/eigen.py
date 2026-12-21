@@ -74,15 +74,17 @@ class PowerIteration:
 
         raise ConvergenceError("Power iteration did not converge")
 
-    def trace(self):
-        if not self.history:
-            print("No iterations stored. Run .solve() first.")
-            return
-        print("Power Iteration Trace")
-        print(f"{'iter':>6} | {'lambda':>12} | {'error':>12}")
-        print("-" * 40)
-        for row in self.history:
-            print(f"{row['iter']:6d} | {row['lambda']:12.6e} | {row['error']:12.6e}")
+    def trace(self, print_output: bool = True):
+        if print_output:
+            if not self.history:
+                print("No iterations stored. Run .solve() first.")
+                return self.history
+            print("Power Iteration Trace")
+            print(f"{'iter':>6} | {'lambda':>12} | {'error':>12}")
+            print("-" * 40)
+            for row in self.history:
+                print(f"{row['iter']:6d} | {row['lambda']:12.6e} | {row['error']:12.6e}")
+        return self.history
 
 
 class InversePowerIteration:
@@ -136,15 +138,17 @@ class InversePowerIteration:
 
         raise ConvergenceError("Inverse/shifted power iteration did not converge")
 
-    def trace(self):
-        if not self.history:
-            print("No iterations stored. Run .solve() first.")
-            return
-        print("Inverse/Shifted Power Iteration Trace")
-        print(f"{'iter':>6} | {'mu':>12} | {'error':>12}")
-        print("-" * 40)
-        for row in self.history:
-            print(f"{row['iter']:6d} | {row['mu']:12.6e} | {row['error']:12.6e}")
+    def trace(self, print_output: bool = True):
+        if print_output:
+            if not self.history:
+                print("No iterations stored. Run .solve() first.")
+                return self.history
+            print("Inverse/Shifted Power Iteration Trace")
+            print(f"{'iter':>6} | {'mu':>12} | {'error':>12}")
+            print("-" * 40)
+            for row in self.history:
+                print(f"{row['iter']:6d} | {row['mu']:12.6e} | {row['error']:12.6e}")
+        return self.history
 
 
 class RayleighQuotientIteration:
@@ -182,15 +186,17 @@ class RayleighQuotientIteration:
 
         raise ConvergenceError("Rayleigh quotient iteration did not converge")
 
-    def trace(self):
-        if not self.history:
-            print("No iterations stored. Run .solve() first.")
-            return
-        print("Rayleigh Quotient Iteration Trace")
-        print(f"{'iter':>6} | {'mu':>12} | {'error':>12}")
-        print("-" * 40)
-        for row in self.history:
-            print(f"{row['iter']:6d} | {row['mu']:12.6e} | {row['error']:12.6e}")
+    def trace(self, print_output: bool = True):
+        if print_output:
+            if not self.history:
+                print("No iterations stored. Run .solve() first.")
+                return self.history
+            print("Rayleigh Quotient Iteration Trace")
+            print(f"{'iter':>6} | {'mu':>12} | {'error':>12}")
+            print("-" * 40)
+            for row in self.history:
+                print(f"{row['iter']:6d} | {row['mu']:12.6e} | {row['error']:12.6e}")
+        return self.history
 
 
 # ---------------------------------------------------------------------------
@@ -327,7 +333,7 @@ def _francis_schur(H: List[List[float]], max_iter: int) -> int:
         total += 1
 
         # Shift polynomial (s1 + s2 = tr, s1 * s2 = det).
-        if its in (10, 20):  # exceptional shift to break cycles
+        if its > 0 and its % 10 == 0:  # periodic exceptional shift to break cycles
             ex = abs(H[p][p - 1]) + abs(H[p - 1][p - 2])
             h = 0.75 * ex + H[p][p]
             tr = 2.0 * h
@@ -379,7 +385,8 @@ class QREigenvalues:
         double-shift QR steps with deflation. Each sweep costs O(n^2), the
         convergence is quadratic, and complex conjugate eigenvalue pairs are
         handled (they appear as 2x2 blocks of the real Schur form).
-        The deflation test works at machine precision; ``tol`` is not used.
+        The input matrix is scaled by ``max|a_ij|`` internally so extreme
+        scales (e.g. 1e160 or 1e-160) never overflow or underflow.
     shifted=False: the basic unshifted iteration A_{k+1} = R_k Q_k (educational;
         linear convergence, O(n^3) per iteration, it stops when the strictly
         lower part is below ``tol * ||A||_F`` and fails for complex
@@ -401,25 +408,31 @@ class QREigenvalues:
         self.iterations = 0
 
     def solve(self) -> Matrix:
+        n = self.A0.n
+        scale = max_abs(self.A0.data)
+        if n == 0 or scale == 0.0:
+            self.iterations = 0
+            self.T = Matrix.zeros(n, n)
+            return self.T
         if self.shifted:
-            H = [row[:] for row in self.A0.data]
+            H = [[v / scale for v in row] for row in self.A0.data]
             _hessenberg(H)
             self.iterations = _francis_schur(H, self.max_iter)
-            self.T = Matrix._from_rows(H, self.A0.n)
+            H_scaled = [[v * scale for v in row] for row in H]
+            self.T = Matrix._from_rows(H_scaled, n)
             return self.T
-        A = self.A0.copy()
-        n = A.n
-        scale = A.norm_fro()
+        A = Matrix._from_rows([[v / scale for v in row] for row in self.A0.data], n)
+        frob = A.norm_fro()
         for k in range(self.max_iter):
             qr = QRHouseholder(A)
             A = qr.R @ qr.Q
             off = 0.0
             for i in range(1, n):
                 off += sum(abs(A.data[i][j]) for j in range(0, i))
-            if off <= self.tol * scale:
+            if off <= self.tol * frob:
                 self.iterations = k + 1
-                self.T = A
-                return A
+                self.T = Matrix._from_rows([[v * scale for v in row] for row in A.data], n)
+                return self.T
         raise ConvergenceError(
             "Unshifted QR did not converge (complex or equal-modulus eigenvalues?); "
             "try shifted=True"
@@ -490,7 +503,9 @@ class SVD:
 
     Computed with one-sided Jacobi rotations applied directly to the columns
     of A (mathematically the Jacobi eigenvalue method for A^T A, but A^T A is
-    never formed, so the condition number is not squared).
+    never formed, so the condition number is not squared). Columns are
+    internally scaled by ``max|a_ij|`` so extreme scales never overflow or
+    underflow.
 
     Shapes (k = min(m, n)): U is m x k, sigma has k entries in decreasing
     order, V is n x k. U and V have orthonormal columns, also for
@@ -509,34 +524,49 @@ class SVD:
     def singular_values(self) -> List[float]:
         """Singular values in decreasing order (V is not accumulated)."""
         A = self.A if self.A.m >= self.A.n else self.A.T
-        W = [A.col(j).data for j in range(A.n)]
+        k = A.n
+        scale = max_abs(A.data)
+        if k == 0 or scale == 0.0:
+            self.sweeps = 0
+            return [0.0] * k
+        W = [[A.data[i][j] / scale for i in range(A.m)] for j in range(k)]
         self.sweeps = _jacobi_columns(W, None, self.tol, self.max_iter)
-        return sorted((math.sqrt(sum(w * w for w in col)) for col in W), reverse=True)
+        return sorted((scale * math.sqrt(sum(w * w for w in col)) for col in W), reverse=True)
 
     def solve(self) -> tuple[Matrix, Vector, Matrix]:
         m, n = self.A.m, self.A.n
         transposed = m < n
         A = self.A.T if transposed else self.A
         rows, k = A.m, A.n  # rows >= k
-        W = [A.col(j).data for j in range(k)]
+        scale = max_abs(A.data)
         Vc = [[1.0 if i == j else 0.0 for i in range(k)] for j in range(k)]
+        if k == 0 or scale == 0.0:
+            self.sweeps = 0
+            Uc: List[Optional[List[float]]] = [None] * k
+            self._complete_orthonormal(Uc, rows)
+            U = Matrix._from_rows([[Uc[j][i] for j in range(k)] for i in range(rows)], k)
+            V = Matrix._from_rows([[Vc[j][i] for j in range(k)] for i in range(k)], k)
+            Sigma = Vector([0.0] * k)
+            return (V, Sigma, U) if transposed else (U, Sigma, V)
+
+        W = [[A.data[i][j] / scale for i in range(rows)] for j in range(k)]
         self.sweeps = _jacobi_columns(W, Vc, self.tol, self.max_iter)
 
-        sig = [math.sqrt(sum(w * w for w in col)) for col in W]
-        order = sorted(range(k), key=lambda i: sig[i], reverse=True)
-        sig = [sig[i] for i in order]
+        sig_scaled = [math.sqrt(sum(w * w for w in col)) for col in W]
+        order = sorted(range(k), key=lambda i: sig_scaled[i], reverse=True)
+        sig_scaled = [sig_scaled[i] for i in order]
         W = [W[i] for i in order]
         Vc = [Vc[i] for i in order]
 
-        thresh = pivot_tolerance(sig[0] if sig else 0.0, max(rows, k))
-        Uc: List[Optional[List[float]]] = [
-            [w / s for w in col] if s > thresh else None for col, s in zip(W, sig)
+        thresh = pivot_tolerance(sig_scaled[0] if sig_scaled else 0.0, max(rows, k))
+        Uc = [
+            [w / s for w in col] if s > thresh else None for col, s in zip(W, sig_scaled)
         ]
         self._complete_orthonormal(Uc, rows)
 
         U = Matrix._from_rows([[Uc[j][i] for j in range(k)] for i in range(rows)], k)
         V = Matrix._from_rows([[Vc[j][i] for j in range(k)] for i in range(k)], k)
-        Sigma = Vector(sig)
+        Sigma = Vector([s * scale for s in sig_scaled])
         if transposed:
             return V, Sigma, U
         return U, Sigma, V

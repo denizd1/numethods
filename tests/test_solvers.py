@@ -125,3 +125,42 @@ def test_cholesky_symmetry_check_is_relative():
         Cholesky(Matrix([[4, 1], [2, 3]]))
     with pytest.raises(NotPositiveDefiniteError):
         Cholesky(Matrix([[1, 2], [2, 1]]))
+
+
+@pytest.mark.parametrize("scale", [1e-12, 1.0, 1e10])
+def test_iterative_solvers_are_scale_invariant(scale):
+    As = scale * Matrix([[4, -1, 0], [-1, 4, -1], [0, -1, 3]])
+    bs = scale * Vector([1, 2, 3])
+    ref = LUDecomposition(As).solve(bs)
+    for cls in (Jacobi, GaussSeidel, SOR):
+        kwargs = {"omega": 1.1} if cls is SOR else {}
+        s = cls(As, bs, tol=1e-10, max_iter=1000, **kwargs)
+        assert_close(s.solve(), ref, 1e-7)
+        assert len(s.trace(print_output=False)) == len(s.history)
+
+
+def test_conjugate_gradient_and_preconditioning():
+    from numethods import ConjugateGradient
+
+    S = Matrix([[4, -1, 0], [-1, 4, -1], [0, -1, 3]])
+    rhs = Vector([15, 10, 10])
+    cg = ConjugateGradient(S, rhs, tol=1e-12)
+    x = cg.solve()
+    assert_close(x, [5.0, 5.0, 5.0], 1e-11)
+    assert len(cg.history) - 1 <= 3  # finite termination in <= n steps
+    assert cg.trace(print_output=False) is cg.history
+
+    # Diagonal scaling where Jacobi preconditioning accelerates PCG
+    D = Matrix([[1000.0, 1.0, 0.0], [1.0, 10.0, 0.5], [0.0, 0.5, 0.1]])
+    b_d = Vector([1.0, 2.0, 3.0])
+    ref = Cholesky(D).solve(b_d)
+    pcg = ConjugateGradient(D, b_d, tol=1e-12, preconditioner="jacobi")
+    assert_close(pcg.solve(), ref, 1e-10)
+
+    # Scale invariance
+    assert_close(ConjugateGradient(1e-12 * S, 1e-12 * rhs, tol=1e-12).solve(), [5.0, 5.0, 5.0], 1e-10)
+
+    with pytest.raises(NotSymmetricError):
+        ConjugateGradient(Matrix([[4, 2], [1, 3]]), Vector([1, 1]))
+    with pytest.raises(NotPositiveDefiniteError):
+        ConjugateGradient(Matrix([[1, 2], [2, 1]]), Vector([1, -1])).solve()

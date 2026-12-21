@@ -121,10 +121,14 @@ class RegulaFalsi:
         steps: Steps = [] if record else None
         a, b, f = self.a, self.b, self.f
         fa, fb = self.fa, self.fb
-        if fa == 0.0:
-            return a, steps
-        if fb == 0.0:
-            return b, steps
+        for end, fend in ((a, fa), (b, fb)):
+            if fend == 0.0:
+                if steps is not None:
+                    steps.append(
+                        {"iter": 0, "a": a, "b": b, "c": end, "f(a)": fa,
+                         "f(b)": fb, "f(c)": fend, "interval": b - a}
+                    )
+                return end, steps
         side = 0
         c_old = None
         for k in range(self.max_iter):
@@ -191,6 +195,14 @@ class Brent:
         f = self.f
         a, b = self.a, self.b
         fa, fb = self.fa, self.fb
+        for end, fend in ((a, fa), (b, fb)):
+            if fend == 0.0:
+                if steps is not None:
+                    steps.append(
+                        {"iter": 0, "b": end, "f(b)": fend, "c": b if end == a else a,
+                         "interval": b - a, "step": "endpoint"}
+                    )
+                return end, steps
         c, fc = b, fb
         d = e = b - a
         for k in range(self.max_iter):
@@ -292,6 +304,11 @@ class Secant:
         f0, f1 = f(x0), f(x1)
         for k in range(self.max_iter):
             if f1 == 0.0:  # exact root
+                if steps is not None and not steps:
+                    steps.append(
+                        {"iter": k, "x0": x0, "x1": x1, "x2": x1, "f(x0)": f0,
+                         "f(x1)": f1, "error": 0.0}
+                    )
                 return x1, steps
             denom = f1 - f0
             if denom == 0.0:
@@ -334,6 +351,11 @@ class NewtonRoot:
         for k in range(self.max_iter):
             fx = self.f(x)
             if fx == 0.0:  # exact root
+                if steps is not None and not steps:
+                    steps.append(
+                        {"iter": k, "x": x, "f(x)": fx, "df(x)": self.df(x),
+                         "x_new": x, "error": 0.0}
+                    )
                 return x, steps
             dfx = self.df(x)
             if dfx == 0.0:
@@ -352,6 +374,241 @@ class NewtonRoot:
         raise ConvergenceError("Newton method did not converge")
 
     def solve(self) -> float:
+        return self._run(False)[0]
+
+    def trace(self) -> List[Dict[str, Any]]:
+        return self._run(True)[1]
+
+
+def _fd_jacobian(F: Callable, x: List[float]) -> List[List[float]]:
+    """Central finite-difference Jacobian J_ij = dF_i / dx_j."""
+    n = len(x)
+    cols: List[List[float]] = []
+    for j in range(n):
+        h = (EPS ** (1.0 / 3.0)) * max(1.0, abs(x[j]))
+        h = (x[j] + h) - x[j]
+        xp = x[:]
+        xm = x[:]
+        xp[j] += h
+        xm[j] -= h
+        fp = [float(v) for v in F(xp)]
+        fm = [float(v) for v in F(xm)]
+        cols.append([(a - b) / (2.0 * h) for a, b in zip(fp, fm)])
+    return [[cols[j][i] for j in range(n)] for i in range(n)]
+
+
+class NewtonSystem:
+    """Multidimensional Newton's method for nonlinear systems F(x) = 0.
+
+    Solves ``J(x_k) dx_k = -F(x_k)`` using :class:`LUDecomposition` at each
+    iteration. If an analytical Jacobian ``J`` is not provided, a central
+    finite-difference Jacobian is computed automatically.
+
+    With ``damping=True`` (default), an Armijo backtracking line search on
+    ``0.5 ||F(x)||_2^2`` enlarges the basin of attraction while taking full
+    steps (alpha = 1, quadratic convergence) near the solution.
+    """
+
+    def __init__(
+        self,
+        F: Callable,
+        x0,
+        J: Optional[Callable] = None,
+        tol: float = 1e-10,
+        max_iter: int = 100,
+        damping: bool = True,
+    ):
+        from .linalg import Vector
+
+        x_init = Vector(x0)
+        if len(x_init) == 0:
+            raise ValueError("x0 must not be empty")
+        if tol <= 0:
+            raise ValueError("tol must be positive")
+        if max_iter < 1:
+            raise ValueError("max_iter must be at least 1")
+        self.F = F
+        self.J = J
+        self.x0 = x_init
+        self.tol = tol
+        self.max_iter = max_iter
+        self.damping = damping
+
+    def _eval_F(self, x: List[float]) -> List[float]:
+        fx = [float(v) for v in self.F(x)]
+        if len(fx) != len(x):
+            raise ValueError(f"F(x) returned {len(fx)} components, expected {len(x)}")
+        if any(not math.isfinite(v) for v in fx):
+            raise DomainError("F(x) returned a non-finite value")
+        return fx
+
+    def _eval_J(self, x: List[float]):
+        from .linalg import Matrix
+
+        if self.J is None:
+            return Matrix(_fd_jacobian(self._eval_F, x))
+        Jval = self.J(x)
+        return Jval if isinstance(Jval, Matrix) else Matrix(Jval)
+
+    def _run(self, record: bool):
+        from .linalg import Vector
+        from .solvers import LUDecomposition
+        from .exceptions import SingularMatrixError
+
+        steps: Steps = [] if record else None
+        x = self.x0.data[:]
+        fx = self._eval_F(x)
+        f_norm = sum(v * v for v in fx) ** 0.5
+        if f_norm == 0.0:
+            if steps is not None:
+                steps.append({"iter": 0, "||F(x)||": 0.0, "||dx||": 0.0, "alpha": 1.0})
+            return Vector(x), steps
+
+        for k in range(self.max_iter):
+            Jmat = self._eval_J(x)
+            try:
+                dx = LUDecomposition(Jmat).solve(Vector([-v for v in fx])).data
+            except SingularMatrixError:
+                raise ConvergenceError("Singular Jacobian in NewtonSystem") from None
+
+            alpha = 1.0
+            x_new = [xi + di for xi, di in zip(x, dx)]
+            fx_new = self._eval_F(x_new)
+            f_new_norm = sum(v * v for v in fx_new) ** 0.5
+
+            if self.damping and f_new_norm > (1.0 - 1e-4) * f_norm:
+                for _ in range(25):
+                    alpha *= 0.5
+                    cand = [xi + alpha * di for xi, di in zip(x, dx)]
+                    try:
+                        fcand = self._eval_F(cand)
+                        fn_cand = sum(v * v for v in fcand) ** 0.5
+                    except (DomainError, ArithmeticError, ValueError):
+                        continue
+                    if fn_cand < (1.0 - 1e-4 * alpha) * f_norm:
+                        x_new, fx_new, f_new_norm = cand, fcand, fn_cand
+                        break
+
+            step_norm = sum((alpha * di) ** 2 for di in dx) ** 0.5
+            x_norm = sum(xi * xi for xi in x_new) ** 0.5
+            if steps is not None:
+                steps.append(
+                    {"iter": k, "||F(x)||": f_new_norm, "||dx||": step_norm, "alpha": alpha}
+                )
+            x, fx, f_norm = x_new, fx_new, f_new_norm
+            if f_norm <= self.tol or relative_tolerance_reached(step_norm, x_norm, self.tol):
+                return Vector(x), steps
+
+        raise ConvergenceError("NewtonSystem did not converge within max_iter")
+
+    def solve(self):
+        return self._run(False)[0]
+
+    def trace(self) -> List[Dict[str, Any]]:
+        return self._run(True)[1]
+
+
+class Broyden:
+    """Good Broyden quasi-Newton method for nonlinear systems F(x) = 0.
+
+    Computes the initial Jacobian once (finite difference or supplied ``J0``),
+    inverts it via LU, and applies O(n^2) Sherman–Morrison rank-1 updates to
+    the inverse Jacobian approximation ``H_k ≈ J(x_k)^{-1}`` on subsequent
+    steps (superlinear convergence without recomputing or factorizing J).
+    """
+
+    def __init__(
+        self,
+        F: Callable,
+        x0,
+        J0: Optional[Callable] = None,
+        tol: float = 1e-10,
+        max_iter: int = 200,
+    ):
+        from .linalg import Vector
+
+        x_init = Vector(x0)
+        if len(x_init) == 0:
+            raise ValueError("x0 must not be empty")
+        if tol <= 0:
+            raise ValueError("tol must be positive")
+        if max_iter < 1:
+            raise ValueError("max_iter must be at least 1")
+        self.F = F
+        self.J0 = J0
+        self.x0 = x_init
+        self.tol = tol
+        self.max_iter = max_iter
+
+    def _eval_F(self, x: List[float]) -> List[float]:
+        fx = [float(v) for v in self.F(x)]
+        if len(fx) != len(x):
+            raise ValueError(f"F(x) returned {len(fx)} components, expected {len(x)}")
+        if any(not math.isfinite(v) for v in fx):
+            raise DomainError("F(x) returned a non-finite value")
+        return fx
+
+    def _run(self, record: bool):
+        from .linalg import Matrix, Vector
+        from .solvers import LUDecomposition
+        from .exceptions import SingularMatrixError
+
+        steps: Steps = [] if record else None
+        x = self.x0.data[:]
+        n = len(x)
+        fx = self._eval_F(x)
+        f_norm = sum(v * v for v in fx) ** 0.5
+        if f_norm == 0.0:
+            if steps is not None:
+                steps.append({"iter": 0, "||F(x)||": 0.0, "||dx||": 0.0})
+            return Vector(x), steps
+
+        Jmat = (
+            Matrix(_fd_jacobian(self._eval_F, x))
+            if self.J0 is None
+            else (self.J0(x) if isinstance(self.J0(x), Matrix) else Matrix(self.J0(x)))
+        )
+        try:
+            H = LUDecomposition(Jmat).inverse().data
+        except SingularMatrixError:
+            raise ConvergenceError("Singular initial Jacobian in Broyden") from None
+
+        for k in range(self.max_iter):
+            s = [-sum(H[i][j] * fx[j] for j in range(n)) for i in range(n)]
+            x_new = [xi + si for xi, si in zip(x, s)]
+            fx_new = self._eval_F(x_new)
+            f_new_norm = sum(v * v for v in fx_new) ** 0.5
+            step_norm = sum(si * si for si in s) ** 0.5
+            x_norm = sum(xi * xi for xi in x_new) ** 0.5
+            if steps is not None:
+                steps.append({"iter": k, "||F(x)||": f_new_norm, "||dx||": step_norm})
+            if f_new_norm <= self.tol or relative_tolerance_reached(step_norm, x_norm, self.tol):
+                return Vector(x_new), steps
+
+            y = [fn - fo for fn, fo in zip(fx_new, fx)]
+            Hy = [sum(H[i][j] * y[j] for j in range(n)) for i in range(n)]
+            denom = sum(s[i] * Hy[i] for i in range(n))
+            if abs(denom) <= EPS * (step_norm ** 2 + 1.0):
+                # Refresh Jacobian if Sherman-Morrison denominator degenerates
+                try:
+                    H = LUDecomposition(Matrix(_fd_jacobian(self._eval_F, x_new))).inverse().data
+                except SingularMatrixError:
+                    raise ConvergenceError("Singular refreshed Jacobian in Broyden") from None
+            else:
+                u = [s[i] - Hy[i] for i in range(n)]
+                # H <- H + ((s - H y) s^T H) / (s^T H y)
+                sTH = [sum(s[r] * H[r][j] for r in range(n)) for j in range(n)]
+                for i in range(n):
+                    ui = u[i] / denom
+                    row = H[i]
+                    for j in range(n):
+                        row[j] += ui * sTH[j]
+
+            x, fx, f_norm = x_new, fx_new, f_new_norm
+
+        raise ConvergenceError("Broyden did not converge within max_iter")
+
+    def solve(self):
         return self._run(False)[0]
 
     def trace(self) -> List[Dict[str, Any]]:

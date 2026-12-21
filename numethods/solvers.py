@@ -91,16 +91,18 @@ class LUDecomposition:
             cols.append(self.solve(e).data)
         return Matrix._from_rows([[cols[j][i] for j in range(n)] for i in range(n)], n)
 
-    def trace(self):
-        if not self.steps:
-            print("No steps recorded. Create the solver with record_steps=True.")
-            return
-        print("LU Decomposition Trace (steps of elimination)")
-        for k, L, U, P in self.steps:
-            print(f"\nStep {k}:")
-            print(f"L = {L}")
-            print(f"U = {U}")
-            print(f"P = {P}")
+    def trace(self, print_output: bool = True):
+        if print_output:
+            if not self.steps:
+                print("No steps recorded. Create the solver with record_steps=True.")
+                return self.steps
+            print("LU Decomposition Trace (steps of elimination)")
+            for k, L, U, P in self.steps:
+                print(f"\nStep {k}:")
+                print(f"L = {L}")
+                print(f"U = {U}")
+                print(f"P = {P}")
+        return self.steps
 
 
 class GaussJordan:
@@ -141,18 +143,26 @@ class GaussJordan:
                 self.steps.append((col, Ab.copy()))
         return Vector(row[-1] for row in Ab.data)
 
-    def trace(self):
-        if not self.steps:
-            print("No steps recorded. Create the solver with record_steps=True.")
-            return
-        print("Gauss-Jordan Trace (row reduction steps)")
-        for step, Ab in self.steps:
-            print(f"\nColumn {step}:")
-            print(f"Augmented matrix = {Ab}")
+    def trace(self, print_output: bool = True):
+        if print_output:
+            if not self.steps:
+                print("No steps recorded. Create the solver with record_steps=True.")
+                return self.steps
+            print("Gauss-Jordan Trace (row reduction steps)")
+            for step, Ab in self.steps:
+                print(f"\nColumn {step}:")
+                print(f"Augmented matrix = {Ab}")
+        return self.steps
 
 
 class _StationaryIteration:
-    """Shared set-up for Jacobi / Gauss-Seidel / SOR."""
+    """Shared set-up for Jacobi / Gauss-Seidel / SOR.
+
+    Convergence is judged by the scale-invariant backward-error residual test
+    ``||Ax - b||_2 <= tol * (||A||_F * ||x||_2 + ||b||_2)`` so rescaling the
+    units of ``A`` and ``b`` never causes premature termination or spurious
+    non-convergence.
+    """
 
     name = "Stationary iteration"
 
@@ -163,10 +173,16 @@ class _StationaryIteration:
             raise NonSquareMatrixError("A must be square")
         if A.n != len(b):
             raise ValueError("Dimension mismatch")
+        if tol <= 0:
+            raise ValueError("tol must be positive")
+        if max_iter < 1:
+            raise ValueError("max_iter must be at least 1")
         self.A = A.copy()
         self.b = b.copy()
         self.tol = tol
         self.max_iter = max_iter
+        self._norm_A = self.A.norm_fro()
+        self._norm_b = self.b.norm2()
         self.history: list[float] = []
 
     def _diagonal(self) -> List[float]:
@@ -187,7 +203,7 @@ class _StationaryIteration:
         return x
 
     def _converged(self, x: List[float]) -> bool:
-        """Record the residual norm ||Ax - b||_2 and apply the relative test."""
+        """Record ||Ax - b||_2 and apply the scale-invariant residual test."""
         A, b = self.A.data, self.b.data
         res2 = 0.0
         for row, bi in zip(A, b):
@@ -195,14 +211,20 @@ class _StationaryIteration:
             res2 += ri * ri
         res_norm = res2**0.5
         self.history.append(res_norm)
-        return relative_tolerance_reached(res_norm, sum(v * v for v in x) ** 0.5, self.tol)
+        x_norm = sum(v * v for v in x) ** 0.5
+        scale = self._norm_b + self._norm_A * x_norm
+        if scale == 0.0:
+            return res_norm == 0.0
+        return res_norm <= self.tol * scale
 
-    def trace(self):
-        print(f"{self.name} Iteration Trace")
-        print(f"{'iter':>6} | {'residual norm':>14}")
-        print("-" * 26)
-        for k, res in enumerate(self.history):
-            print(f"{k:6d} | {res:14.6e}")
+    def trace(self, print_output: bool = True):
+        if print_output:
+            print(f"{self.name} Iteration Trace")
+            print(f"{'iter':>6} | {'residual norm':>14}")
+            print("-" * 26)
+            for k, res in enumerate(self.history):
+                print(f"{k:6d} | {res:14.6e}")
+        return self.history
 
 
 class Jacobi(_StationaryIteration):
@@ -274,6 +296,147 @@ class GaussSeidel(SOR):
         super().__init__(A, b, omega=1.0, tol=tol, max_iter=max_iter)
 
 
+class ConjugateGradient:
+    """Conjugate Gradient (CG) method for symmetric positive-definite Ax = b.
+
+    In exact arithmetic CG terminates in at most ``n`` steps; in floating point
+    convergence depends on the eigenvalue clustering and condition number of
+    ``A``. Pass ``preconditioner="jacobi"`` to enable diagonal (Jacobi)
+    preconditioning (PCG), which scales out diagonal stiffness variations.
+
+    Uses the scale-invariant backward-error stopping criterion
+    ``||Ax - b||_2 <= tol * (||A||_F ||x||_2 + ||b||_2)`` and raises
+    :class:`NotSymmetricError` or :class:`NotPositiveDefiniteError` if ``A``
+    violates the SPD assumptions.
+    """
+
+    SYM_TOL = 1e-12
+
+    def __init__(
+        self,
+        A: Matrix,
+        b: Vector,
+        tol: float = 1e-10,
+        max_iter: Optional[int] = None,
+        preconditioner: Optional[str] = None,
+    ):
+        if not A.is_square():
+            raise NonSquareMatrixError("A must be square")
+        if A.n != len(b):
+            raise ValueError("Dimension mismatch")
+        if tol <= 0:
+            raise ValueError("tol must be positive")
+        if preconditioner not in (None, "jacobi"):
+            raise ValueError("preconditioner must be None or 'jacobi'")
+        n = A.n
+        scale = max_abs(A.data)
+        for i in range(n):
+            for j in range(i + 1, n):
+                if abs(A.data[i][j] - A.data[j][i]) > self.SYM_TOL * scale:
+                    raise NotSymmetricError("ConjugateGradient requires a symmetric matrix")
+        self.A = A.copy()
+        self.b = b.copy()
+        self.tol = tol
+        self.max_iter = max(10 * n, 100) if max_iter is None else max_iter
+        self.preconditioner = preconditioner
+        self._norm_A = self.A.norm_fro()
+        self._norm_b = self.b.norm2()
+        self.history: list[float] = []
+
+    def _precond_inv_diag(self) -> Optional[List[float]]:
+        if self.preconditioner is None:
+            return None
+        n = self.A.n
+        tol = pivot_tolerance(max_abs(self.A.data), n)
+        inv_d = []
+        for i in range(n):
+            d = self.A.data[i][i]
+            if d <= tol:
+                raise NotPositiveDefiniteError(
+                    "Non-positive diagonal entry in Jacobi-preconditioned CG"
+                )
+            inv_d.append(1.0 / d)
+        return inv_d
+
+    def solve(self, x0: Optional[Iterable[float]] = None) -> Vector:
+        n = self.A.n
+        self.history.clear()
+        if n == 0:
+            return Vector([])
+        if x0 is None:
+            x = [0.0] * n
+        else:
+            x = [float(v) for v in x0]
+            if len(x) != n:
+                raise ValueError("x0 has the wrong length")
+
+        A_data = self.A.data
+        b_data = self.b.data
+        inv_d = self._precond_inv_diag()
+        scale_zero = pivot_tolerance(max_abs(A_data), n)
+
+        def matvec(v: List[float]) -> List[float]:
+            return [sum(map(mul, row, v), 0.0) for row in A_data]
+
+        Ax = matvec(x)
+        r = [bi - axi for bi, axi in zip(b_data, Ax)]
+        res_norm = sum(ri * ri for ri in r) ** 0.5
+        self.history.append(res_norm)
+        x_norm = sum(xi * xi for xi in x) ** 0.5
+        denom_scale = self._norm_b + self._norm_A * x_norm
+        if denom_scale == 0.0:
+            if res_norm == 0.0:
+                return Vector(x)
+        elif res_norm <= self.tol * denom_scale:
+            return Vector(x)
+
+        z = [ri * idi for ri, idi in zip(r, inv_d)] if inv_d is not None else r[:]
+        p = z[:]
+        rz_old = sum(map(mul, r, z), 0.0)
+
+        for _ in range(self.max_iter):
+            Ap = matvec(p)
+            pAp = sum(map(mul, p, Ap), 0.0)
+            p_norm2 = sum(pi * pi for pi in p)
+            if pAp <= scale_zero * p_norm2:
+                raise NotPositiveDefiniteError(
+                    "ConjugateGradient encountered non-positive curvature p^T A p <= 0"
+                )
+            alpha = rz_old / pAp
+            x = [xi + alpha * pi for xi, pi in zip(x, p)]
+            r = [ri - alpha * api for ri, api in zip(r, Ap)]
+            res_norm = sum(ri * ri for ri in r) ** 0.5
+            self.history.append(res_norm)
+
+            x_norm = sum(xi * xi for xi in x) ** 0.5
+            if res_norm <= self.tol * (self._norm_b + self._norm_A * x_norm):
+                return Vector(x)
+
+            z = [ri * idi for ri, idi in zip(r, inv_d)] if inv_d is not None else r[:]
+            rz_new = sum(map(mul, r, z), 0.0)
+            if rz_old == 0.0:
+                break
+            beta = rz_new / rz_old
+            p = [zi + beta * pi for zi, pi in zip(z, p)]
+            rz_old = rz_new
+
+        raise ConvergenceError("ConjugateGradient did not converge within max_iter")
+
+    def trace(self, print_output: bool = True):
+        if print_output:
+            label = (
+                "Preconditioned Conjugate Gradient (Jacobi) Trace"
+                if self.preconditioner == "jacobi"
+                else "Conjugate Gradient Trace"
+            )
+            print(label)
+            print(f"{'iter':>6} | {'residual norm':>14}")
+            print("-" * 26)
+            for k, res in enumerate(self.history):
+                print(f"{k:6d} | {res:14.6e}")
+        return self.history
+
+
 class Cholesky:
     """Cholesky factorization A = L L^T for SPD matrices.
 
@@ -326,11 +489,13 @@ class Cholesky:
         x = backward_substitution(self._LT, y)
         return x
 
-    def trace(self):
-        if not self.steps:
-            print("No steps recorded. Create the solver with record_steps=True.")
-            return
-        print("Cholesky Decomposition Trace")
-        for i, L in self.steps:
-            print(f"\nRow {i}:")
-            print(f"L = {L}")
+    def trace(self, print_output: bool = True):
+        if print_output:
+            if not self.steps:
+                print("No steps recorded. Create the solver with record_steps=True.")
+                return self.steps
+            print("Cholesky Decomposition Trace")
+            for i, L in self.steps:
+                print(f"\nRow {i}:")
+                print(f"L = {L}")
+        return self.steps

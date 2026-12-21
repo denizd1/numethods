@@ -164,3 +164,19 @@ def test_dormand_prince_fsal_saves_evaluations():
     RK45(make("rkf"), 0.0, 0.0, 0.5).solve(10.0)
     DormandPrince(make("dp"), 0.0, 0.0, 0.5).solve(10.0)
     assert calls["dp"] < calls["rkf"]
+
+
+def test_implicit_newton_params_and_multistep_step_guard():
+    be = BackwardEuler(lambda t, y: -y, 0.0, 1.0, 0.1, newton_tol=1e-12, newton_max_iter=20)
+    assert be.newton_tol == 1e-12 and be.newton_max_iter == 20
+    _, ys = be.solve(1.0)
+    assert ys[-1] == pytest.approx(math.exp(-1.0), abs=0.05)
+
+    for cls in (AdamsBashforth, AdamsMoulton, PredictorCorrector):
+        with pytest.raises(NotImplementedError):
+            cls(lambda t, y: -y, 0.0, 1.0, 0.1).step()
+
+    with pytest.raises(TypeError):
+        Euler(lambda t, y: -y, 0.0, True, 0.1)
+    with pytest.raises(ValueError):
+        Euler(lambda t, y: -y, 0.0, [], 0.1)

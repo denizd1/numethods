@@ -1,11 +1,11 @@
 /**
- * 8 Interactive Numerical Laboratories + Hero Live Preview for numethods.
- * Every lab mirrors real problems from examples/demo.py and Tutorials 1–9,
+ * 10 Interactive Numerical Laboratories + Hero Live Preview for numethods.
+ * Every lab mirrors real problems from examples/demo.py and Tutorials 1–10,
  * generates live equivalent Python code, and integrates with the Pyodide runner.
  */
 
 import * as M from './math-engine.js';
-import { getThemeColors, renderLegend, renderPlot } from './charts.js';
+import { getThemeColors, renderContourPlot, renderLegend, renderPlot } from './charts.js';
 
 const GH_REPO = 'https://github.com/denizd1/numethods/blob/main';
 
@@ -315,8 +315,8 @@ function renderLinearLab(stage, onRunInPython) {
   stage.innerHTML = `
     <div class="lab-header">
       <div>
-        <h3>01. Linear Systems: Direct Factorizations &amp; Stationary Relaxation</h3>
-        <p class="lab-subtitle">Solve \\(Ax = b\\) via <code>LUDecomposition</code> (\\(PA = LU\\)), <code>Cholesky</code> (\\(A = LL^T\\) for SPD matrices), and compare iterative residual decay across <code>Jacobi</code>, <code>GaussSeidel</code>, and <code>SOR</code>.</p>
+        <h3>01. Linear Systems: Direct Factorizations, Stationary Relaxation &amp; Conjugate Gradient</h3>
+        <p class="lab-subtitle">Solve \\(Ax = b\\) via <code>LUDecomposition</code> (\\(PA = LU\\)), <code>Cholesky</code> (\\(A = LL^T\\)), stationary relaxation (<code>Jacobi</code>, <code>GaussSeidel</code>, <code>SOR</code>), and Krylov <code>ConjugateGradient</code> (plain &amp; Jacobi-preconditioned PCG).</p>
       </div>
       <div class="lab-source-links">
         <a class="source-pill" href="${GH_REPO}/numethods/solvers.py" target="_blank" rel="noopener noreferrer">solvers.py ↗</a>
@@ -325,7 +325,7 @@ function renderLinearLab(stage, onRunInPython) {
     </div>
     <div class="lab-body">
       <div class="lab-formula-bar">
-        $$PA = LU, \\qquad A = LL^T \\text{ (SPD)}, \\qquad x_i^{(k+1)} = (1-\\omega)x_i^{(k)} + \\frac{\\omega}{a_{ii}}\\left(b_i - \\sum_{j \\lt i}a_{ij}x_j^{(k+1)} - \\sum_{j \\gt i}a_{ij}x_j^{(k)}\\right)$$
+        $$PA = LU, \\qquad A = LL^T \\text{ (SPD)}, \\qquad \\alpha_k = \\frac{r_k^T z_k}{p_k^T A p_k} \\text{ (PCG)}, \\qquad \\|Ax_k - b\\|_2 \\le \\text{tol}\\left(\\|b\\|_2 + \\|A\\|_F\\|x_k\\|_2\\right)$$
       </div>
       <div class="lab-controls">
         <div class="ctrl-group">
@@ -441,13 +441,15 @@ function renderLinearLab(stage, onRunInPython) {
     const jac = M.jacobiSolve(curA, curB, 1e-12, 120);
     const gs = M.sorSolve(curA, curB, 1.0, 1e-12, 120);
     const sor = M.sorSolve(curA, curB, omega, 1e-12, 120);
+    const cg = M.conjugateGradient(curA, curB, 1e-12, 120);
+    const pcg = M.conjugateGradient(curA, curB, 1e-12, 120, 'jacobi');
 
     stage.querySelector('#lin-stats').innerHTML = `
       <div class="stat-box"><div class="stat-label">Solution x (LU)</div><div class="stat-value">[${xSol.map((v) => fmt(v, 4)).join(', ')}]</div></div>
       <div class="stat-box"><div class="stat-label">det(A)</div><div class="stat-value">${fmt(lu.det, 5)}</div></div>
       <div class="stat-box"><div class="stat-label">κ₂(A) = σ_max/σ_min</div><div class="stat-value ${cond2 > 100 ? 'warn' : ''}">${fmt(cond2, 3)}</div></div>
       <div class="stat-box"><div class="stat-label">||Ax − b||₂</div><div class="stat-value good">${fmtExp(res)}</div></div>
-      <div class="stat-box"><div class="stat-label">Iterations (J / GS / SOR)</div><div class="stat-value">${jac.converged ? jac.history.length : '—'} / ${gs.converged ? gs.history.length : '—'} / ${sor.converged ? sor.history.length : '—'}</div></div>`;
+      <div class="stat-box"><div class="stat-label">Iters (J / GS / SOR / CG)</div><div class="stat-value">${jac.converged ? jac.history.length : '—'} / ${gs.converged ? gs.history.length : '—'} / ${sor.converged ? sor.history.length : '—'} / <span class="${cg.converged ? 'good' : 'warn'}">${cg.converged ? cg.history.length : 'SPD req.'}</span></div></div>`;
 
     stage.querySelector('#lin-factors').innerHTML = `
       <div><div class="stat-label">L (unit lower)</div><div class="matrix-display">${fmtMatrix(lu.L)}</div></div>
@@ -455,28 +457,38 @@ function renderLinearLab(stage, onRunInPython) {
 
     stage.querySelector('#lin-chol').innerHTML = chol.ok
       ? `<div class="matrix-display">${fmtMatrix(chol.L)}</div>`
-      : `<span class="mono" style="font-size:12.5px; color: var(--terracotta);">Raises ${chol.reason} (Cholesky requires symmetric positive definite A).</span>`;
+      : `<span class="mono" style="font-size:12.5px; color: var(--terracotta);">Raises ${chol.reason} (Cholesky &amp; ConjugateGradient require symmetric positive definite A).</span>`;
 
     const series = [
       { points: jac.history.map((r, k) => [k + 1, Math.max(r, 1e-15)]), color: c.c2, width: 2 },
       { points: gs.history.map((r, k) => [k + 1, Math.max(r, 1e-15)]), color: c.c4, width: 2 },
       { points: sor.history.map((r, k) => [k + 1, Math.max(r, 1e-15)]), color: c.c1, width: 2.3 },
     ];
+    const legendItems = [
+      { label: `Jacobi (${jac.converged ? jac.history.length + ' it' : jac.reason})`, color: c.c2 },
+      { label: `GaussSeidel (${gs.converged ? gs.history.length + ' it' : gs.reason})`, color: c.c4 },
+      { label: `SOR ω=${omega.toFixed(2)} (${sor.converged ? sor.history.length + ' it' : sor.reason})`, color: c.c1 },
+    ];
+    if (cg.history.length > 0) {
+      series.push({ points: cg.history.map((r, k) => [k + 1, Math.max(r, 1e-15)]), color: c.c3, width: 2.3, markers: true });
+      legendItems.push({ label: `ConjugateGradient (${cg.converged ? cg.history.length + ' it' : cg.reason})`, color: c.c3 });
+    }
+    if (pcg.history.length > 0) {
+      series.push({ points: pcg.history.map((r, k) => [k + 1, Math.max(r, 1e-15)]), color: c.c5, width: 2.0, dashed: true, markers: true });
+      legendItems.push({ label: `PCG Jacobi (${pcg.converged ? pcg.history.length + ' it' : pcg.reason})`, color: c.c5, dashed: true });
+    }
+
     renderPlot(stage.querySelector('#lin-chart'), {
       xLabel: 'Iteration k',
       yLabel: '||Ax - b||₂',
       logY: true,
-      yRange: [1e-14, 1e3],
+      yRange: [1e-15, 1e3],
       series,
     });
-    renderLegend(stage.querySelector('#lin-legend'), [
-      { label: `Jacobi (${jac.converged ? jac.history.length + ' it' : jac.reason})`, color: c.c2 },
-      { label: `GaussSeidel (${gs.converged ? gs.history.length + ' it' : gs.reason})`, color: c.c4 },
-      { label: `SOR ω=${omega.toFixed(2)} (${sor.converged ? sor.history.length + ' it' : sor.reason})`, color: c.c1 },
-    ]);
+    renderLegend(stage.querySelector('#lin-legend'), legendItems);
 
     const fmtRows = curA.map((r) => `    [${r.map((v) => Number(v.toFixed(5))).join(', ')}]`).join(',\n');
-    const pyCode = `from numethods import Matrix, Vector, LUDecomposition, Cholesky, Jacobi, GaussSeidel, SOR
+    const pyCode = `from numethods import Matrix, Vector, LUDecomposition, Cholesky, Jacobi, GaussSeidel, SOR, ConjugateGradient
 
 A = Matrix([
 ${fmtRows}
@@ -488,9 +500,11 @@ print("LU solution:  ", lu.solve(b))
 print(f"det(A) = {lu.det():.6g},  cond_2(A) = {A.condition_number('2'):.6g}")
 
 for name, solver in [
-    ("Jacobi",       Jacobi(A, b, tol=1e-12, max_iter=500)),
-    ("Gauss-Seidel", GaussSeidel(A, b, tol=1e-12, max_iter=500)),
-    ("SOR (w=${omega.toFixed(2)})", SOR(A, b, omega=${omega.toFixed(2)}, tol=1e-12, max_iter=500)),
+    ("Jacobi",        Jacobi(A, b, tol=1e-12, max_iter=500)),
+    ("Gauss-Seidel",  GaussSeidel(A, b, tol=1e-12, max_iter=500)),
+    ("SOR (w=${omega.toFixed(2)})",  SOR(A, b, omega=${omega.toFixed(2)}, tol=1e-12, max_iter=500)),
+    ("CG",            ConjugateGradient(A, b, tol=1e-12)),
+    ("PCG (Jacobi)",  ConjugateGradient(A, b, tol=1e-12, preconditioner="jacobi")),
 ]:
     try:
         x = solver.solve()
@@ -657,6 +671,8 @@ for name, cls in [
    ========================================================================= */
 
 function renderRootsLab(stage, onRunInPython) {
+  let sub = '1d';
+
   const problems = {
     x10: {
       name: 'x¹⁰ − 1  (Tutorial 4: Flat Left Side — Illinois vs Plain Regula Falsi)',
@@ -696,11 +712,56 @@ function renderRootsLab(stage, onRunInPython) {
     },
   };
 
+  const systems2d = {
+    circle: {
+      name: 'Circle–Hyperbola Intersection (Tutorial 4)',
+      F: ([x, y]) => [x * x + y * y - 4, x * y - 1],
+      J: ([x, y]) => [[2 * x, 2 * y], [y, x]],
+      x0: [2.4, 0.2],
+      latex: 'F(x, y) = \\begin{bmatrix} x^2 + y^2 - 4 \\\\ x y - 1 \\end{bmatrix} = \\mathbf{0}, \\qquad (x^*, y^*) = \\left(\\sqrt{2+\\sqrt{3}},\\; \\sqrt{2-\\sqrt{3}}\\right)',
+      pyDef: `def F(v):
+    x, y = v
+    return [x**2 + y**2 - 4.0, x * y - 1.0]
+
+def J(v):
+    x, y = v
+    return [[2.0 * x, 2.0 * y], [y, x]]`,
+    },
+    expcirc: {
+      name: 'Exponential–Circle Intersection',
+      F: ([x, y]) => [Math.exp(x) + y - 2, x * x + y * y - 2],
+      J: ([x, y]) => [[Math.exp(x), 1], [2 * x, 2 * y]],
+      x0: [0.8, 1.0],
+      latex: 'F(x, y) = \\begin{bmatrix} e^x + y - 2 \\\\ x^2 + y^2 - 2 \\end{bmatrix} = \\mathbf{0}',
+      pyDef: `def F(v):
+    x, y = v
+    return [math.exp(x) + y - 2.0, x**2 + y**2 - 2.0]
+
+def J(v):
+    x, y = v
+    return [[math.exp(x), 1.0], [2.0 * x, 2.0 * y]]`,
+    },
+    coupled: {
+      name: 'Coupled Quadratic System',
+      F: ([x, y]) => [x * x - y - 1, x - y * y + 1],
+      J: ([x, y]) => [[2 * x, -1], [1, -2 * y]],
+      x0: [1.8, 1.6],
+      latex: 'F(x, y) = \\begin{bmatrix} x^2 - y - 1 \\\\ x - y^2 + 1 \\end{bmatrix} = \\mathbf{0}',
+      pyDef: `def F(v):
+    x, y = v
+    return [x**2 - y - 1.0, x - y**2 + 1.0]
+
+def J(v):
+    x, y = v
+    return [[2.0 * x, -1.0], [1.0, -2.0 * y]]`,
+    },
+  };
+
   stage.innerHTML = `
     <div class="lab-header">
       <div>
-        <h3>03. Root-Finding Arena: Bracketing, Superlinear &amp; Quadratic Solvers</h3>
-        <p class="lab-subtitle">Compare <code>Bisection</code>, plain vs. Illinois <code>RegulaFalsi</code>, <code>Brent</code>, <code>Secant</code>, and <code>NewtonRoot</code> side by side with full iteration trace tables.</p>
+        <h3>03. Root-Finding Arena: 1D Solvers &amp; Multidimensional Nonlinear Systems</h3>
+        <p class="lab-subtitle">Compare 1D solvers (<code>Bisection</code>, <code>RegulaFalsi</code>, <code>Brent</code>, <code>Secant</code>, <code>NewtonRoot</code>) or solve coupled nonlinear systems \\(F(\\mathbf{x}) = \\mathbf{0}\\) with damped <code>NewtonSystem</code> and \\(O(n^2)\\) <code>Broyden</code>.</p>
       </div>
       <div class="lab-source-links">
         <a class="source-pill" href="${GH_REPO}/numethods/roots.py" target="_blank" rel="noopener noreferrer">roots.py ↗</a>
@@ -708,6 +769,20 @@ function renderRootsLab(stage, onRunInPython) {
       </div>
     </div>
     <div class="lab-body">
+      <div class="subtab-bar">
+        <button class="subtab-btn active" data-root-sub="1d" type="button">Part A · 1D Scalar Equations</button>
+        <button class="subtab-btn" data-root-sub="2d" type="button">Part B · 2D Nonlinear Systems (NewtonSystem &amp; Broyden)</button>
+      </div>
+      <div id="root-content"></div>
+      ${codePanelHtml('roots.py')}
+    </div>`;
+
+  const content = stage.querySelector('#root-content');
+  const subBtns = stage.querySelectorAll('[data-root-sub]');
+  renderMathIn(stage.querySelector('.lab-header'));
+
+  function draw1D() {
+    content.innerHTML = `
       <div id="root-formula" class="lab-formula-bar"></div>
       <div class="lab-controls">
         <div class="ctrl-group">
@@ -756,92 +831,89 @@ function renderRootsLab(stage, onRunInPython) {
             <table class="num-table" id="root-trace-table"></table>
           </div>
         </div>
-      </div>
+      </div>`;
 
-      ${codePanelHtml('roots.py')}
-    </div>`;
+    const probSel = content.querySelector('#root-prob');
+    const tolEl = content.querySelector('#root-tol');
+    const tolVal = content.querySelector('#root-tol-val');
+    const traceSel = content.querySelector('#root-trace-sel');
 
-  const probSel = stage.querySelector('#root-prob');
-  const tolEl = stage.querySelector('#root-tol');
-  const tolVal = stage.querySelector('#root-tol-val');
-  const traceSel = stage.querySelector('#root-trace-sel');
+    const render = () => {
+      const c = getThemeColors();
+      const p = problems[probSel.value];
+      const tol = Math.pow(10, -parseInt(tolEl.value, 10));
+      tolVal.textContent = tol.toExponential(0);
 
-  function update() {
-    const c = getThemeColors();
-    const p = problems[probSel.value];
-    const tol = Math.pow(10, -parseInt(tolEl.value, 10));
-    tolVal.textContent = tol.toExponential(0);
+      const formEl = content.querySelector('#root-formula');
+      formEl.innerHTML = `$$${p.latex}$$`;
+      renderMathIn(formEl);
 
-    const formEl = stage.querySelector('#root-formula');
-    formEl.innerHTML = `$$${p.latex}$$`;
-    renderMathIn(formEl);
+      const res = {
+        bisection: M.bisection(p.f, p.a, p.b, tol, 150),
+        plainRF: M.regulaFalsi(p.f, p.a, p.b, tol, 150, false),
+        illinois: M.regulaFalsi(p.f, p.a, p.b, tol, 150, true),
+        brent: M.brentRoot(p.f, p.a, p.b, tol, 150),
+        secant: M.secantRoot(p.f, p.a, p.b, tol, 150),
+        newton: M.newtonRoot(p.f, p.df, p.x0, tol, 150),
+      };
 
-    const res = {
-      bisection: M.bisection(p.f, p.a, p.b, tol, 150),
-      plainRF: M.regulaFalsi(p.f, p.a, p.b, tol, 150, false),
-      illinois: M.regulaFalsi(p.f, p.a, p.b, tol, 150, true),
-      brent: M.brentRoot(p.f, p.a, p.b, tol, 150),
-      secant: M.secantRoot(p.f, p.a, p.b, tol, 150),
-      newton: M.newtonRoot(p.f, p.df, p.x0, tol, 150),
-    };
+      content.querySelector('#root-stats').innerHTML = [
+        ['Brent', res.brent, true],
+        ['NewtonRoot', res.newton, false],
+        ['RegulaFalsi (Illinois)', res.illinois, false],
+        ['RegulaFalsi (Plain)', res.plainRF, false],
+        ['Bisection', res.bisection, false],
+      ]
+        .map(
+          ([label, r, hi]) => `
+          <div class="stat-box">
+            <div class="stat-label">${label}</div>
+            <div class="stat-value ${hi ? 'good' : !r.converged ? 'warn' : ''}">${r.converged ? r.steps.length + ' iters' : '>' + r.steps.length + ' (stalled)'}</div>
+          </div>`
+        )
+        .join('');
 
-    stage.querySelector('#root-stats').innerHTML = [
-      ['Brent', res.brent, true],
-      ['NewtonRoot', res.newton, false],
-      ['RegulaFalsi (Illinois)', res.illinois, false],
-      ['RegulaFalsi (Plain)', res.plainRF, false],
-      ['Bisection', res.bisection, false],
-    ]
-      .map(
-        ([label, r, hi]) => `
-        <div class="stat-box">
-          <div class="stat-label">${label}</div>
-          <div class="stat-value ${hi ? 'good' : !r.converged ? 'warn' : ''}">${r.converged ? r.steps.length + ' iters' : '>' + r.steps.length + ' (stalled)'}</div>
-        </div>`
-      )
-      .join('');
+      const mkPts = (r) => r.steps.slice(0, 60).map((s, idx) => [idx + 1, Math.max(Math.abs(s.x - p.root), 1e-16)]);
+      renderPlot(content.querySelector('#root-err-chart'), {
+        xLabel: 'Iteration k',
+        yLabel: '|xₖ - r*| (log)',
+        logY: true,
+        yRange: [1e-16, 1e1],
+        series: [
+          { points: mkPts(res.bisection), color: c.c6, width: 1.8 },
+          { points: mkPts(res.plainRF), color: c.c2, width: 1.8, dashed: true },
+          { points: mkPts(res.illinois), color: c.c4, width: 2.0 },
+          { points: mkPts(res.brent), color: c.c1, width: 2.3 },
+          { points: mkPts(res.newton), color: c.c3, width: 2.1 },
+        ],
+      });
+      renderLegend(content.querySelector('#root-legend'), [
+        { label: 'Bisection', color: c.c6 },
+        { label: 'RegulaFalsi (plain)', color: c.c2, dashed: true },
+        { label: 'RegulaFalsi (Illinois)', color: c.c4 },
+        { label: 'Brent', color: c.c1 },
+        { label: 'NewtonRoot', color: c.c3 },
+      ]);
 
-    const mkPts = (r) => r.steps.slice(0, 60).map((s, idx) => [idx + 1, Math.max(Math.abs(s.x - p.root), 1e-16)]);
-    renderPlot(stage.querySelector('#root-err-chart'), {
-      xLabel: 'Iteration k',
-      yLabel: '|xₖ - r*| (log)',
-      logY: true,
-      yRange: [1e-16, 1e1],
-      series: [
-        { points: mkPts(res.bisection), color: c.c6, width: 1.8 },
-        { points: mkPts(res.plainRF), color: c.c2, width: 1.8, dashed: true },
-        { points: mkPts(res.illinois), color: c.c4, width: 2.0 },
-        { points: mkPts(res.brent), color: c.c1, width: 2.3 },
-        { points: mkPts(res.newton), color: c.c3, width: 2.1 },
-      ],
-    });
-    renderLegend(stage.querySelector('#root-legend'), [
-      { label: 'Bisection', color: c.c6 },
-      { label: 'RegulaFalsi (plain)', color: c.c2, dashed: true },
-      { label: 'RegulaFalsi (Illinois)', color: c.c4 },
-      { label: 'Brent', color: c.c1 },
-      { label: 'NewtonRoot', color: c.c3 },
-    ]);
+      const chosen = res[traceSel.value];
+      content.querySelector('#root-trace-title').textContent = `Trace — ${traceSel.options[traceSel.selectedIndex].text} (root ≈ ${chosen.root.toFixed(10)})`;
+      const rowsHtml = chosen.steps
+        .slice(0, 30)
+        .map(
+          (s) => `<tr>
+            <td>${s.iter}</td>
+            <td>${s.x.toFixed(10)}</td>
+            <td>${fmtExp(s.fx)}</td>
+            <td>${fmtExp(Math.abs(s.x - p.root))}</td>
+            <td>${s.step ? s.step : fmtExp(s.err)}</td>
+          </tr>`
+        )
+        .join('');
+      content.querySelector('#root-trace-table').innerHTML = `
+        <thead><tr><th>iter</th><th>x_k</th><th>f(x_k)</th><th>|x_k − r*|</th><th>${traceSel.value === 'brent' ? 'step type' : 'Δ / bracket'}</th></tr></thead>
+        <tbody>${rowsHtml}</tbody>`;
 
-    const chosen = res[traceSel.value];
-    stage.querySelector('#root-trace-title').textContent = `Trace — ${traceSel.options[traceSel.selectedIndex].text} (root ≈ ${chosen.root.toFixed(10)})`;
-    const rowsHtml = chosen.steps
-      .slice(0, 30)
-      .map(
-        (s) => `<tr>
-          <td>${s.iter}</td>
-          <td>${s.x.toFixed(10)}</td>
-          <td>${fmtExp(s.fx)}</td>
-          <td>${fmtExp(Math.abs(s.x - p.root))}</td>
-          <td>${s.step ? s.step : fmtExp(s.err)}</td>
-        </tr>`
-      )
-      .join('');
-    stage.querySelector('#root-trace-table').innerHTML = `
-      <thead><tr><th>iter</th><th>x_k</th><th>f(x_k)</th><th>|x_k − r*|</th><th>${traceSel.value === 'brent' ? 'step type' : 'Δ / bracket'}</th></tr></thead>
-      <tbody>${rowsHtml}</tbody>`;
-
-    const pyCode = `import math
+      const pyCode = `import math
 from numethods import Bisection, RegulaFalsi, Brent, Secant, NewtonRoot, print_trace
 
 f  = ${p.pyF}
@@ -861,14 +933,175 @@ for name, solver in [
 
 print("\\nBrent Trace:")
 print_trace(Brent(f, ${p.a}, ${p.b}, tol=tol).trace())`;
-    bindCodeBlock(stage, pyCode, onRunInPython);
+      bindCodeBlock(stage, pyCode, onRunInPython);
+    };
+
+    probSel.addEventListener('change', render);
+    tolEl.addEventListener('input', render);
+    traceSel.addEventListener('change', render);
+    render();
   }
 
-  probSel.addEventListener('change', update);
-  tolEl.addEventListener('input', update);
-  traceSel.addEventListener('change', update);
-  update();
-  return { redraw: update };
+  function draw2D() {
+    content.innerHTML = `
+      <div id="sys-formula" class="lab-formula-bar"></div>
+      <div class="lab-controls">
+        <div class="ctrl-group">
+          <label for="sys-prob">Nonlinear System F(x, y) = 0</label>
+          <select id="sys-prob">
+            <option value="circle">Circle–Hyperbola Intersection (Tutorial 4)</option>
+            <option value="expcirc">Exponential–Circle Intersection</option>
+            <option value="coupled">Coupled Quadratic System</option>
+          </select>
+        </div>
+        <div class="ctrl-group">
+          <label for="sys-x0">Start x₀ <span id="sys-x0-val" class="ctrl-val">2.4</span></label>
+          <input id="sys-x0" type="range" min="0.4" max="3.2" step="0.1" value="2.4" />
+        </div>
+        <div class="ctrl-group">
+          <label for="sys-y0">Start y₀ <span id="sys-y0-val" class="ctrl-val">0.2</span></label>
+          <input id="sys-y0" type="range" min="0.1" max="2.5" step="0.1" value="0.2" />
+        </div>
+        <div class="ctrl-group">
+          <label for="sys-trace-sel">Trace Table Solver</label>
+          <select id="sys-trace-sel">
+            <option value="newton">NewtonSystem (Armijo damped)</option>
+            <option value="broyden">Broyden (O(n²) rank-1)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="sys-stats" class="stat-row"></div>
+
+      <div class="lab-split-equal">
+        <div class="chart-box">
+          <div class="chart-title">
+            <span>Residual Norm Convergence</span>
+            <span class="chart-sub">log₁₀ ||F(xₖ)||₂: Quadratic Newton vs. Superlinear Broyden</span>
+          </div>
+          <canvas id="sys-chart" class="chart-canvas"></canvas>
+          <div id="sys-legend" class="chart-legend"></div>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title">
+            <span id="sys-trace-title">Iteration Trace</span>
+            <span class="chart-sub">NewtonSystem / Broyden .trace()</span>
+          </div>
+          <div class="table-wrap">
+            <table class="num-table" id="sys-trace-table"></table>
+          </div>
+        </div>
+      </div>`;
+
+    const probSel = content.querySelector('#sys-prob');
+    const x0El = content.querySelector('#sys-x0');
+    const y0El = content.querySelector('#sys-y0');
+    const x0Val = content.querySelector('#sys-x0-val');
+    const y0Val = content.querySelector('#sys-y0-val');
+    const traceSel = content.querySelector('#sys-trace-sel');
+
+    const render = () => {
+      const c = getThemeColors();
+      const prob = systems2d[probSel.value];
+      const x0 = [parseFloat(x0El.value), parseFloat(y0El.value)];
+      x0Val.textContent = x0[0].toFixed(1);
+      y0Val.textContent = x0[1].toFixed(1);
+
+      const formEl = content.querySelector('#sys-formula');
+      formEl.innerHTML = `$$${prob.latex}$$`;
+      renderMathIn(formEl);
+
+      const nsExact = M.newtonSystem(prob.F, x0, prob.J, 1e-12, 60, true);
+      const nsFD = M.newtonSystem(prob.F, x0, null, 1e-12, 60, true);
+      const br = M.broydenSystem(prob.F, x0, null, 1e-12, 100);
+
+      content.querySelector('#sys-stats').innerHTML = `
+        <div class="stat-box"><div class="stat-label">Solution (x*, y*)</div><div class="stat-value good">[${nsExact.x[0].toFixed(6)}, ${nsExact.x[1].toFixed(6)}]</div></div>
+        <div class="stat-box"><div class="stat-label">NewtonSystem (exact J)</div><div class="stat-value good">${nsExact.converged ? (nsExact.steps.length - 1) + ' iters' : 'failed'}</div></div>
+        <div class="stat-box"><div class="stat-label">NewtonSystem (FD J)</div><div class="stat-value">${nsFD.converged ? (nsFD.steps.length - 1) + ' iters' : 'failed'}</div></div>
+        <div class="stat-box"><div class="stat-label">Broyden (rank-1 O(n²))</div><div class="stat-value">${br.converged ? (br.steps.length - 1) + ' iters' : 'failed'}</div></div>`;
+
+      renderPlot(content.querySelector('#sys-chart'), {
+        xLabel: 'Iteration k',
+        yLabel: '||F(xₖ)||₂ (log)',
+        logY: true,
+        yRange: [1e-15, 1e2],
+        series: [
+          { points: nsExact.steps.map((s) => [s.iter, Math.max(s.fnorm, 1e-16)]), color: c.c1, width: 2.3, markers: true },
+          { points: nsFD.steps.map((s) => [s.iter, Math.max(s.fnorm, 1e-16)]), color: c.c3, width: 1.9, dashed: true },
+          { points: br.steps.map((s) => [s.iter, Math.max(s.fnorm, 1e-16)]), color: c.c2, width: 2.1, markers: true },
+        ],
+      });
+      renderLegend(content.querySelector('#sys-legend'), [
+        { label: `NewtonSystem exact J (${nsExact.steps.length - 1} it)`, color: c.c1 },
+        { label: `NewtonSystem central FD (${nsFD.steps.length - 1} it)`, color: c.c3, dashed: true },
+        { label: `Broyden O(n²) (${br.steps.length - 1} it)`, color: c.c2 },
+      ]);
+
+      const chosen = traceSel.value === 'newton' ? nsExact : br;
+      content.querySelector('#sys-trace-title').textContent = `Trace — ${traceSel.value === 'newton' ? 'NewtonSystem' : 'Broyden'}`;
+      const rowsHtml = chosen.steps
+        .slice(0, 25)
+        .map(
+          (s) => `<tr>
+            <td>${s.iter}</td>
+            <td>${s.x[0].toFixed(7)}</td>
+            <td>${s.x[1].toFixed(7)}</td>
+            <td>${fmtExp(s.fnorm)}</td>
+            <td>${s.alpha !== undefined ? s.alpha.toFixed(2) : fmtExp(s.stepNorm)}</td>
+          </tr>`
+        )
+        .join('');
+      content.querySelector('#sys-trace-table').innerHTML = `
+        <thead><tr><th>iter</th><th>x</th><th>y</th><th>||F(x)||₂</th><th>${traceSel.value === 'newton' ? 'α (Armijo)' : '||s_k||₂'}</th></tr></thead>
+        <tbody>${rowsHtml}</tbody>`;
+
+      const pyCode = `import math
+from numethods import NewtonSystem, Broyden, print_trace
+
+${prob.pyDef}
+
+x0 = [${x0[0].toFixed(2)}, ${x0[1].toFixed(2)}]
+ns = NewtonSystem(F, x0, J=J, tol=1e-12)
+ns_fd = NewtonSystem(F, x0, tol=1e-12)
+br = Broyden(F, x0, tol=1e-12)
+
+print(f"NewtonSystem (exact J): {[round(v, 8) for v in ns.solve().data]}  ({len(ns.trace())-1} iters)")
+print(f"NewtonSystem (FD J):    {[round(v, 8) for v in ns_fd.solve().data]}  ({len(ns_fd.trace())-1} iters)")
+print(f"Broyden (rank-1):       {[round(v, 8) for v in br.solve().data]}  ({len(br.trace())-1} iters)")
+print("\\nNewtonSystem trace:")
+print_trace(ns.trace())`;
+      bindCodeBlock(stage, pyCode, onRunInPython);
+    };
+
+    probSel.addEventListener('change', () => {
+      const p = systems2d[probSel.value];
+      x0El.value = String(p.x0[0]);
+      y0El.value = String(p.x0[1]);
+      render();
+    });
+    x0El.addEventListener('input', render);
+    y0El.addEventListener('input', render);
+    traceSel.addEventListener('change', render);
+    render();
+  }
+
+  function redraw() {
+    if (sub === '1d') draw1D();
+    else draw2D();
+  }
+
+  subBtns.forEach((b) => {
+    b.addEventListener('click', () => {
+      subBtns.forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      sub = b.dataset.rootSub;
+      redraw();
+    });
+  });
+
+  redraw();
+  return { redraw };
 }
 
 /* =========================================================================
@@ -2206,6 +2439,832 @@ nonlin.summary()`;
 }
 
 /* =========================================================================
+   LAB 9 — BOUNDARY VALUE PROBLEMS (TUTORIAL 10A)
+   ========================================================================= */
+
+function renderBvpLab(stage, onRunInPython) {
+  let sub = 'bratu';
+
+  stage.innerHTML = `
+    <div class="lab-header">
+      <div>
+        <h3>09. Boundary Value Problems: Linear FD, Ghost-Point Neumann, Shooting &amp; Nonlinear FD</h3>
+        <p class="lab-subtitle">Solve two-point BVPs using \\(O(n)\\) pivoted tridiagonal <code>LinearBVP</code> (Dirichlet and 2nd-order Neumann), <code>ShootingBVP</code> (RK4 + Brent/Secant), and damped Newton <code>FiniteDifferenceBVP</code>.</p>
+      </div>
+      <div class="lab-source-links">
+        <a class="source-pill" href="${GH_REPO}/numethods/bvp.py" target="_blank" rel="noopener noreferrer">bvp.py ↗</a>
+        <a class="source-pill" href="${GH_REPO}/tutorials/tutorial10_bvp_optimization.ipynb" target="_blank" rel="noopener noreferrer">Tutorial 10 ↗</a>
+      </div>
+    </div>
+    <div class="lab-body">
+      <div class="subtab-bar">
+        <button class="subtab-btn active" data-bvp-sub="bratu" type="button">Part A · Nonlinear Bratu (FD vs. Shooting)</button>
+        <button class="subtab-btn" data-bvp-sub="convdiff" type="button">Part B · Convection–Diffusion Layer</button>
+        <button class="subtab-btn" data-bvp-sub="fin" type="button">Part C · Insulated Thermal Fin (Neumann)</button>
+      </div>
+      <div id="bvp-content"></div>
+      ${codePanelHtml('bvp.py')}
+    </div>`;
+
+  const content = stage.querySelector('#bvp-content');
+  const subBtns = stage.querySelectorAll('[data-bvp-sub]');
+  renderMathIn(stage.querySelector('.lab-header'));
+
+  function drawBratu() {
+    content.innerHTML = `
+      <div class="lab-formula-bar">
+        $$y'' = -\\lambda e^y, \\qquad y(0) = 0, \\quad y(1) = 0 \\qquad (\\lambda \\lt \\lambda_c \\approx 3.5138)$$
+      </div>
+      <div class="lab-controls">
+        <div class="ctrl-group">
+          <label for="bvp-lam">Combustion parameter λ <span id="bvp-lam-val" class="ctrl-val">2.00</span></label>
+          <input id="bvp-lam" type="range" min="0.2" max="3.3" step="0.1" value="2.0" />
+        </div>
+        <div class="ctrl-group">
+          <label for="bvp-n">Mesh subintervals n <span id="bvp-n-val" class="ctrl-val">40</span></label>
+          <input id="bvp-n" type="range" min="20" max="100" step="10" value="40" />
+        </div>
+      </div>
+      <div id="bvp-stats" class="stat-row"></div>
+      <div class="lab-split-equal">
+        <div class="chart-box">
+          <div class="chart-title">
+            <span>Bratu Lower-Branch Solution y(x)</span>
+            <span class="chart-sub">FiniteDifferenceBVP vs. ShootingBVP</span>
+          </div>
+          <canvas id="bvp-chart-1" class="chart-canvas"></canvas>
+          <div id="bvp-legend-1" class="chart-legend"></div>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title">
+            <span>Nonlinear Solver Convergence</span>
+            <span class="chart-sub">log₁₀ residual vs iteration</span>
+          </div>
+          <canvas id="bvp-chart-2" class="chart-canvas"></canvas>
+          <div id="bvp-legend-2" class="chart-legend"></div>
+        </div>
+      </div>`;
+    renderMathIn(content);
+
+    const lamEl = content.querySelector('#bvp-lam');
+    const lamVal = content.querySelector('#bvp-lam-val');
+    const nEl = content.querySelector('#bvp-n');
+    const nVal = content.querySelector('#bvp-n-val');
+
+    const render = () => {
+      const c = getThemeColors();
+      const lam = parseFloat(lamEl.value);
+      const n = parseInt(nEl.value, 10);
+      lamVal.textContent = lam.toFixed(2);
+      nVal.textContent = String(n);
+
+      const f = (_x, y, _yp) => -lam * Math.exp(y);
+      const fd = M.finiteDifferenceBVP(f, 0, 1, 0, 0, n, 1e-11, 40);
+      const sh = M.shootingBVP(f, 0, 1, 0, 0, 0.0, Math.min(3.8, 0.5 + 1.1 * lam), 1 / n, 1e-10, 40);
+
+      const midIdx = Math.floor(n / 2);
+      const yMidFd = fd.ys[midIdx];
+      const yMidSh = sh.ys[Math.floor((sh.ys.length - 1) / 2)];
+      const diffMid = Math.abs(yMidFd - yMidSh);
+
+      content.querySelector('#bvp-stats').innerHTML = `
+        <div class="stat-box"><div class="stat-label">Peak y(0.5) (FD)</div><div class="stat-value good">${yMidFd.toFixed(6)}</div></div>
+        <div class="stat-box"><div class="stat-label">Initial Slope y'(0) (Shoot)</div><div class="stat-value">${sh.slope.toFixed(6)}</div></div>
+        <div class="stat-box"><div class="stat-label">|FD − Shooting| at x=0.5</div><div class="stat-value">${fmtExp(diffMid)}</div></div>
+        <div class="stat-box"><div class="stat-label">Newton / Shooting Evals</div><div class="stat-value">${fd.history.length - 1} / ${sh.history.length}</div></div>`;
+
+      const stride = Math.max(1, Math.floor(sh.xs.length / 22));
+      renderPlot(content.querySelector('#bvp-chart-1'), {
+        xLabel: 'x ∈ [0, 1]',
+        yLabel: 'y(x)',
+        xRange: [0, 1],
+        series: [
+          { points: fd.xs.map((x, i) => [x, fd.ys[i]]), color: c.c1, width: 2.3 },
+          { points: sh.xs.filter((_, i) => i % stride === 0 || i === sh.xs.length - 1).map((x, _j, _a) => {
+            const idx = sh.xs.indexOf(x);
+            return [x, sh.ys[idx]];
+          }), color: c.c2, type: 'scatter', radius: 3.3 },
+        ],
+      });
+      renderLegend(content.querySelector('#bvp-legend-1'), [
+        { label: `FiniteDifferenceBVP (n=${n})`, color: c.c1 },
+        { label: `ShootingBVP (RK4 + Brent, slope=${sh.slope.toFixed(4)})`, color: c.c2 },
+      ]);
+
+      renderPlot(content.querySelector('#bvp-chart-2'), {
+        xLabel: 'Iteration / Evaluation k',
+        yLabel: 'Residual norm (log)',
+        logY: true,
+        yRange: [1e-14, 1e2],
+        series: [
+          { points: fd.history.map((h) => [h.iter, Math.max(h.resNorm, 1e-15)]), color: c.c1, width: 2.3, markers: true },
+          { points: sh.history.map((h) => [h.iter, Math.max(Math.abs(h.residual), 1e-15)]), color: c.c2, width: 2.0, markers: true },
+        ],
+      });
+      renderLegend(content.querySelector('#bvp-legend-2'), [
+        { label: `FiniteDifferenceBVP ||R(y)||₂ (${fd.history.length - 1} Newton steps)`, color: c.c1 },
+        { label: `ShootingBVP |y(1; s) − 0| (${sh.history.length} shots)`, color: c.c2 },
+      ]);
+
+      const pyCode = `import math
+from numethods import FiniteDifferenceBVP, ShootingBVP
+
+lam = ${lam.toFixed(2)}
+bratu = lambda x, y, yp: -lam * math.exp(y)
+
+fd = FiniteDifferenceBVP(bratu, 0.0, 1.0, 0.0, 0.0, n=${n}, tol=1e-11)
+xf, yf = fd.solve()
+
+sh = ShootingBVP(bratu, 0.0, 1.0, 0.0, 0.0, s0=0.0, s1=${Math.min(3.8, 0.5 + 1.1 * lam).toFixed(2)}, h=${(1 / n).toFixed(4)}, tol=1e-10)
+xs, ys = sh.solve()
+
+print(f"Bratu (lambda={lam:.2f}, n=${n}):")
+print(f"  FiniteDifferenceBVP: y(0.5) = {yf[${midIdx}]:.8f}  ({len(fd.history)-1} Newton iters)")
+print(f"  ShootingBVP (RK4):   y(0.5) = {ys[len(ys)//2]:.8f}  (slope y'(0) = {sh.slope:.8f})")`;
+      bindCodeBlock(stage, pyCode, onRunInPython);
+    };
+
+    lamEl.addEventListener('input', render);
+    nEl.addEventListener('input', render);
+    render();
+  }
+
+  function drawConvDiff() {
+    content.innerHTML = `
+      <div class="lab-formula-bar">
+        $$y'' + \\text{Pe}\\,y' = 0, \\qquad y(0) = 0, \\quad y(1) = 1 \\;\\Rightarrow\\; y(x) = \\frac{1 - e^{-\\text{Pe}\\,x}}{1 - e^{-\\text{Pe}}}, \\qquad \\text{Pe}_h = \\text{Pe}\\cdot h$$
+      </div>
+      <div class="lab-controls">
+        <div class="ctrl-group">
+          <label for="cd-pe">Péclet number Pe <span id="cd-pe-val" class="ctrl-val">20</span></label>
+          <input id="cd-pe" type="range" min="1" max="45" step="1" value="20" />
+        </div>
+        <div class="ctrl-group">
+          <label for="cd-n">Mesh subintervals n <span id="cd-n-val" class="ctrl-val">20</span></label>
+          <input id="cd-n" type="range" min="6" max="80" step="2" value="20" />
+        </div>
+      </div>
+      <div id="cd-stats" class="stat-row"></div>
+      <div class="lab-split-equal">
+        <div class="chart-box">
+          <div class="chart-title">
+            <span>Boundary Layer Solution (LinearBVP vs. Exact)</span>
+            <span class="chart-sub">oscillates if cell Péclet Pe·h &gt; 2</span>
+          </div>
+          <canvas id="cd-chart-1" class="chart-canvas"></canvas>
+          <div id="cd-legend-1" class="chart-legend"></div>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title">
+            <span>Second-Order Grid Convergence O(h²)</span>
+            <span class="chart-sub">max |y_h − y_exact| vs mesh width h</span>
+          </div>
+          <canvas id="cd-chart-2" class="chart-canvas"></canvas>
+          <div id="cd-legend-2" class="chart-legend"></div>
+        </div>
+      </div>`;
+    renderMathIn(content);
+
+    const peEl = content.querySelector('#cd-pe');
+    const peVal = content.querySelector('#cd-pe-val');
+    const nEl = content.querySelector('#cd-n');
+    const nVal = content.querySelector('#cd-n-val');
+
+    const render = () => {
+      const c = getThemeColors();
+      const pe = parseFloat(peEl.value);
+      const n = parseInt(nEl.value, 10);
+      peVal.textContent = String(pe);
+      nVal.textContent = String(n);
+      const h = 1 / n;
+      const peH = pe * h;
+      const exact = (x) => (1 - Math.exp(-pe * x)) / (1 - Math.exp(-pe));
+
+      const sol = M.linearBVP(() => pe, () => 0, () => 0, 0, 1, 0, 1, n);
+      let maxErr = 0;
+      for (let i = 0; i <= n; i++) maxErr = Math.max(maxErr, Math.abs(sol.ys[i] - exact(sol.xs[i])));
+
+      const ns = [10, 20, 40, 80, 160];
+      const errPts = ns.map((nn) => {
+        const s = M.linearBVP(() => pe, () => 0, () => 0, 0, 1, 0, 1, nn);
+        let e = 0;
+        for (let i = 0; i <= nn; i++) e = Math.max(e, Math.abs(s.ys[i] - exact(s.xs[i])));
+        return [1 / nn, Math.max(e, 1e-15)];
+      });
+      const slope = Math.log(errPts[errPts.length - 2][1] / errPts[errPts.length - 1][1]) / Math.log(2);
+
+      content.querySelector('#cd-stats').innerHTML = `
+        <div class="stat-box"><div class="stat-label">Cell Péclet Pe·h</div><div class="stat-value ${peH > 2 ? 'warn' : 'good'}">${peH.toFixed(2)} ${peH > 2 ? '(> 2 wiggles!)' : '(monotone)'}</div></div>
+        <div class="stat-box"><div class="stat-label">Max Nodal Error (n=${n})</div><div class="stat-value">${fmtExp(maxErr)}</div></div>
+        <div class="stat-box"><div class="stat-label">Observed Order p</div><div class="stat-value good">${slope.toFixed(2)} (theory: 2.00)</div></div>`;
+
+      const xFine = Array.from({ length: 160 }, (_, i) => i / 159);
+      renderPlot(content.querySelector('#cd-chart-1'), {
+        xLabel: 'x ∈ [0, 1]',
+        yLabel: 'y(x)',
+        xRange: [0, 1],
+        yRange: [-0.2, 1.35],
+        zeroLine: true,
+        series: [
+          { points: xFine.map((x) => [x, exact(x)]), color: c.ink, dashed: true, width: 1.6 },
+          { points: sol.xs.map((x, i) => [x, sol.ys[i]]), color: peH > 2 ? c.c2 : c.c1, width: 2.2, markers: n <= 36 },
+        ],
+      });
+      renderLegend(content.querySelector('#cd-legend-1'), [
+        { label: 'Exact Analytical Layer', color: c.ink, dashed: true },
+        { label: `LinearBVP (n=${n}, Pe·h=${peH.toFixed(2)})`, color: peH > 2 ? c.c2 : c.c1 },
+      ]);
+
+      renderPlot(content.querySelector('#cd-chart-2'), {
+        xLabel: 'Grid spacing h (log)',
+        yLabel: 'max |y_h − y_exact| (log)',
+        logX: true,
+        logY: true,
+        series: [{ points: errPts, color: c.c1, width: 2.2, markers: true }],
+      });
+      renderLegend(content.querySelector('#cd-legend-2'), [
+        { label: `Central FD error (slope ≈ ${slope.toFixed(2)})`, color: c.c1 },
+      ]);
+
+      const pyNs = [...new Set([10, 20, 40, 80, n])].sort((a, b) => a - b);
+      const pyCode = `import math
+from numethods import LinearBVP
+
+Pe = ${pe}.0
+exact = lambda x: (1.0 - math.exp(-Pe * x)) / (1.0 - math.exp(-Pe))
+
+for n in [${pyNs.join(', ')}]:
+    xs, ys = LinearBVP(lambda x: Pe, lambda x: 0.0, lambda x: 0.0, 0.0, 1.0, 0.0, 1.0, n=n).solve()
+    err = max(abs(y - exact(x)) for x, y in zip(xs, ys))
+    print(f"n = {n:3d} (Pe*h = {Pe/n:5.2f}): max error = {err:.3e}")`;
+      bindCodeBlock(stage, pyCode, onRunInPython);
+    };
+
+    peEl.addEventListener('input', render);
+    nEl.addEventListener('input', render);
+    render();
+  }
+
+  function drawFin() {
+    content.innerHTML = `
+      <div class="lab-formula-bar">
+        $$y'' - m^2 y = 0, \\qquad y(0) = 1, \\quad y'(1) = 0 \\;\\Rightarrow\\; y_{\\text{Neumann}}(x) = \\frac{\\cosh\\!(m(1-x))}{\\cosh(m)}$$
+      </div>
+      <div class="lab-controls">
+        <div class="ctrl-group">
+          <label for="fin-m">Fin parameter m <span id="fin-m-val" class="ctrl-val">2.0</span></label>
+          <input id="fin-m" type="range" min="0.5" max="4.0" step="0.25" value="2.0" />
+        </div>
+        <div class="ctrl-group">
+          <label for="fin-n">Mesh subintervals n <span id="fin-n-val" class="ctrl-val">30</span></label>
+          <input id="fin-n" type="range" min="10" max="60" step="5" value="30" />
+        </div>
+      </div>
+      <div id="fin-stats" class="stat-row"></div>
+      <div class="lab-split-equal">
+        <div class="chart-box">
+          <div class="chart-title">
+            <span>Cooling Fin Temperature Profile</span>
+            <span class="chart-sub">Insulated tip y'(1)=0 vs. Cold tip y(1)=0</span>
+          </div>
+          <canvas id="fin-chart-1" class="chart-canvas"></canvas>
+          <div id="fin-legend-1" class="chart-legend"></div>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title">
+            <span>Ghost-Point Neumann O(h²) Verification</span>
+            <span class="chart-sub">max |y_h − y_exact| vs h</span>
+          </div>
+          <canvas id="fin-chart-2" class="chart-canvas"></canvas>
+          <div id="fin-legend-2" class="chart-legend"></div>
+        </div>
+      </div>`;
+    renderMathIn(content);
+
+    const mEl = content.querySelector('#fin-m');
+    const mVal = content.querySelector('#fin-m-val');
+    const nEl = content.querySelector('#fin-n');
+    const nVal = content.querySelector('#fin-n-val');
+
+    const render = () => {
+      const c = getThemeColors();
+      const m = parseFloat(mEl.value);
+      const n = parseInt(nEl.value, 10);
+      mVal.textContent = m.toFixed(2);
+      nVal.textContent = String(n);
+
+      const exactNeu = (x) => Math.cosh(m * (1 - x)) / Math.cosh(m);
+      const solNeu = M.linearBVP(() => 0, () => -m * m, () => 0, 0, 1, 1, 0, n, ['dirichlet', 'neumann']);
+      const solDir = M.linearBVP(() => 0, () => -m * m, () => 0, 0, 1, 1, 0, n, ['dirichlet', 'dirichlet']);
+
+      let errNeu = 0;
+      for (let i = 0; i <= n; i++) errNeu = Math.max(errNeu, Math.abs(solNeu.ys[i] - exactNeu(solNeu.xs[i])));
+
+      const ns = [10, 20, 40, 80, 160];
+      const errPts = ns.map((nn) => {
+        const s = M.linearBVP(() => 0, () => -m * m, () => 0, 0, 1, 1, 0, nn, ['dirichlet', 'neumann']);
+        let e = 0;
+        for (let i = 0; i <= nn; i++) e = Math.max(e, Math.abs(s.ys[i] - exactNeu(s.xs[i])));
+        return [1 / nn, Math.max(e, 1e-15)];
+      });
+      const slope = Math.log(errPts[errPts.length - 2][1] / errPts[errPts.length - 1][1]) / Math.log(2);
+
+      content.querySelector('#fin-stats').innerHTML = `
+        <div class="stat-box"><div class="stat-label">Insulated Tip y(1)</div><div class="stat-value good">${solNeu.ys[n].toFixed(6)}</div></div>
+        <div class="stat-box"><div class="stat-label">Exact sech(m)</div><div class="stat-value">${exactNeu(1).toFixed(6)}</div></div>
+        <div class="stat-box"><div class="stat-label">Neumann Max Error</div><div class="stat-value good">${fmtExp(errNeu)}</div></div>
+        <div class="stat-box"><div class="stat-label">Ghost-Point Order p</div><div class="stat-value good">${slope.toFixed(2)} (O(h²))</div></div>`;
+
+      const xFine = Array.from({ length: 120 }, (_, i) => i / 119);
+      renderPlot(content.querySelector('#fin-chart-1'), {
+        xLabel: 'Fin position x ∈ [0, 1]',
+        yLabel: 'Normalized Temp y(x)',
+        xRange: [0, 1],
+        yRange: [0, 1.05],
+        series: [
+          { points: xFine.map((x) => [x, exactNeu(x)]), color: c.ink, dashed: true, width: 1.5 },
+          { points: solNeu.xs.map((x, i) => [x, solNeu.ys[i]]), color: c.c1, width: 2.3 },
+          { points: solDir.xs.map((x, i) => [x, solDir.ys[i]]), color: c.c2, width: 2.0 },
+        ],
+      });
+      renderLegend(content.querySelector('#fin-legend-1'), [
+        { label: 'Exact cosh(m(1−x))/cosh(m)', color: c.ink, dashed: true },
+        { label: 'LinearBVP (Dirichlet–Neumann, insulated tip)', color: c.c1 },
+        { label: 'LinearBVP (Dirichlet–Dirichlet, cold tip)', color: c.c2 },
+      ]);
+
+      renderPlot(content.querySelector('#fin-chart-2'), {
+        xLabel: 'Grid spacing h (log)',
+        yLabel: 'max |y_h − y_exact| (log)',
+        logX: true,
+        logY: true,
+        series: [{ points: errPts, color: c.c3, width: 2.2, markers: true }],
+      });
+      renderLegend(content.querySelector('#fin-legend-2'), [
+        { label: `2nd-order ghost-point Neumann error (slope ≈ ${slope.toFixed(2)})`, color: c.c3 },
+      ]);
+
+      const pyCode = `import math
+from numethods import LinearBVP
+
+m = ${m.toFixed(2)}
+exact = lambda x: math.cosh(m * (1.0 - x)) / math.cosh(m)
+
+xs, ys = LinearBVP(
+    lambda x: 0.0, lambda x: -(m**2), lambda x: 0.0,
+    0.0, 1.0, 1.0, 0.0, n=${n}, bc=("dirichlet", "neumann")
+).solve()
+err = max(abs(y - exact(x)) for x, y in zip(xs, ys))
+print(f"Insulated fin (m={m:.2f}, n=${n}): tip y(1) = {ys[-1]:.6f}, exact = {exact(1.0):.6f}, max err = {err:.3e}")`;
+      bindCodeBlock(stage, pyCode, onRunInPython);
+    };
+
+    mEl.addEventListener('input', render);
+    nEl.addEventListener('input', render);
+    render();
+  }
+
+  function redraw() {
+    if (sub === 'bratu') drawBratu();
+    else if (sub === 'convdiff') drawConvDiff();
+    else drawFin();
+  }
+
+  subBtns.forEach((b) => {
+    b.addEventListener('click', () => {
+      subBtns.forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      sub = b.dataset.bvpSub;
+      redraw();
+    });
+  });
+
+  redraw();
+  return { redraw };
+}
+
+/* =========================================================================
+   LAB 10 — UNCONSTRAINED OPTIMIZATION (TUTORIAL 10B)
+   ========================================================================= */
+
+function renderOptLab(stage, onRunInPython) {
+  let sub = 'rosen';
+
+  stage.innerHTML = `
+    <div class="lab-header">
+      <div>
+        <h3>10. Optimization: 1D Derivative-Free Search &amp; 2D Descent Trajectories</h3>
+        <p class="lab-subtitle">Watch <code>SteepestDescent</code>, quasi-Newton <code>BFGS</code>, and modified-Cholesky <code>NewtonOptimize</code> traverse curved 2D landscapes, or compare <code>GoldenSection</code> against parabolic <code>BrentMinimize</code> in 1D.</p>
+      </div>
+      <div class="lab-source-links">
+        <a class="source-pill" href="${GH_REPO}/numethods/optimization.py" target="_blank" rel="noopener noreferrer">optimization.py ↗</a>
+        <a class="source-pill" href="${GH_REPO}/tutorials/tutorial10_bvp_optimization.ipynb" target="_blank" rel="noopener noreferrer">Tutorial 10 ↗</a>
+      </div>
+    </div>
+    <div class="lab-body">
+      <div class="subtab-bar">
+        <button class="subtab-btn active" data-opt-sub="rosen" type="button">Part A · Rosenbrock Banana Valley</button>
+        <button class="subtab-btn" data-opt-sub="quad" type="button">Part B · Ill-Conditioned Elliptic Bowl</button>
+        <button class="subtab-btn" data-opt-sub="1d" type="button">Part C · 1D GoldenSection vs. BrentMinimize</button>
+      </div>
+      <div id="opt-content"></div>
+      ${codePanelHtml('optimization.py')}
+    </div>`;
+
+  const content = stage.querySelector('#opt-content');
+  const subBtns = stage.querySelectorAll('[data-opt-sub]');
+  renderMathIn(stage.querySelector('.lab-header'));
+
+  function drawRosen() {
+    content.innerHTML = `
+      <div class="lab-formula-bar">
+        $$f(x, y) = (1 - x)^2 + b\\,(y - x^2)^2, \\qquad x^* = (1, 1), \\quad f(x^*) = 0$$
+      </div>
+      <div class="lab-controls">
+        <div class="ctrl-group">
+          <label for="opt-b">Valley stiffness b <span id="opt-b-val" class="ctrl-val">100</span></label>
+          <input id="opt-b" type="range" min="10" max="100" step="10" value="100" />
+        </div>
+        <div class="ctrl-group">
+          <label for="opt-x0">Start x₀ (with y₀ = 1.0) <span id="opt-x0-val" class="ctrl-val">-1.2</span></label>
+          <input id="opt-x0" type="range" min="-1.5" max="-0.4" step="0.1" value="-1.2" />
+        </div>
+      </div>
+      <div id="opt-stats" class="stat-row"></div>
+      <div class="lab-split-equal">
+        <div class="chart-box">
+          <div class="chart-title">
+            <span>2D Contours &amp; Trajectories</span>
+            <span class="chart-sub">○ x₀ · ⊕ min (1, 1)</span>
+          </div>
+          <canvas id="opt-chart-1" class="chart-canvas"></canvas>
+          <div id="opt-legend-1" class="chart-legend"></div>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title">
+            <span>Gradient Norm Decay</span>
+            <span class="chart-sub">log₁₀ ||∇f(xₖ)||₂ vs iteration k</span>
+          </div>
+          <canvas id="opt-chart-2" class="chart-canvas"></canvas>
+          <div id="opt-legend-2" class="chart-legend"></div>
+        </div>
+      </div>`;
+    renderMathIn(content);
+
+    const bEl = content.querySelector('#opt-b');
+    const bVal = content.querySelector('#opt-b-val');
+    const x0El = content.querySelector('#opt-x0');
+    const x0Val = content.querySelector('#opt-x0-val');
+
+    const render = () => {
+      const c = getThemeColors();
+      const b = parseFloat(bEl.value);
+      const x0x = parseFloat(x0El.value);
+      bVal.textContent = String(b);
+      x0Val.textContent = x0x.toFixed(1);
+
+      const x0 = [x0x, 1.0];
+      const f = ([x, y]) => (1 - x) ** 2 + b * (y - x * x) ** 2;
+      const g = ([x, y]) => [-2 * (1 - x) - 4 * b * x * (y - x * x), 2 * b * (y - x * x)];
+      const h = ([x, y]) => [[2 - 4 * b * y + 12 * b * x * x, -4 * b * x], [-4 * b * x, 2 * b]];
+
+      const sd = M.steepestDescent(f, x0, g, 1e-6, 600);
+      const bfgs = M.bfgsOptimize(f, x0, g, 1e-9, 300);
+      const nt = M.newtonOptimize(f, x0, g, h, 1e-10, 100);
+
+      content.querySelector('#opt-stats').innerHTML = `
+        <div class="stat-box"><div class="stat-label">SteepestDescent (tol 1e-6)</div><div class="stat-value ${sd.converged ? '' : 'warn'}">${sd.converged ? (sd.history.length - 1) + ' iters' : '>' + (sd.history.length - 1) + ' iters'}</div></div>
+        <div class="stat-box"><div class="stat-label">BFGS (quasi-Newton)</div><div class="stat-value good">${bfgs.history.length - 1} iters</div></div>
+        <div class="stat-box"><div class="stat-label">NewtonOptimize (mod. Chol)</div><div class="stat-value good">${nt.history.length - 1} iters</div></div>
+        <div class="stat-box"><div class="stat-label">Newton Final f(x*)</div><div class="stat-value good">${fmtExp(nt.fx)}</div></div>`;
+
+      renderContourPlot(content.querySelector('#opt-chart-1'), {
+        fn: (x, y) => f([x, y]),
+        xRange: [-1.8, 1.6],
+        yRange: [-0.5, 2.5],
+        levels: [0.05, 0.25, 1, 4, 15, 50, 160, 450],
+        start: x0,
+        minimum: [1, 1],
+        xLabel: 'x',
+        yLabel: 'y',
+        paths: [
+          { points: sd.path, color: c.c2, width: 1.7, dashed: true },
+          { points: bfgs.path, color: c.c1, width: 2.2, markers: true },
+          { points: nt.path, color: c.c3, width: 2.2, markers: true },
+        ],
+      });
+      renderLegend(content.querySelector('#opt-legend-1'), [
+        { label: `SteepestDescent (${sd.history.length - 1} it)`, color: c.c2, dashed: true },
+        { label: `BFGS (${bfgs.history.length - 1} it)`, color: c.c1 },
+        { label: `NewtonOptimize (${nt.history.length - 1} it)`, color: c.c3 },
+      ]);
+
+      renderPlot(content.querySelector('#opt-chart-2'), {
+        xLabel: 'Iteration k (first 120 shown)',
+        yLabel: '||∇f(xₖ)||₂ (log)',
+        logY: true,
+        yRange: [1e-12, 1e3],
+        series: [
+          { points: sd.history.slice(0, 121).map((r) => [r.iter, Math.max(r.gnorm, 1e-13)]), color: c.c2, width: 1.8, dashed: true },
+          { points: bfgs.history.slice(0, 121).map((r) => [r.iter, Math.max(r.gnorm, 1e-13)]), color: c.c1, width: 2.2 },
+          { points: nt.history.slice(0, 121).map((r) => [r.iter, Math.max(r.gnorm, 1e-13)]), color: c.c3, width: 2.2, markers: true },
+        ],
+      });
+      renderLegend(content.querySelector('#opt-legend-2'), [
+        { label: 'SteepestDescent (Armijo + BB)', color: c.c2, dashed: true },
+        { label: 'BFGS (superlinear)', color: c.c1 },
+        { label: 'NewtonOptimize (quadratic)', color: c.c3 },
+      ]);
+
+      const pyCode = `from numethods import SteepestDescent, BFGS, NewtonOptimize
+
+b = ${b}.0
+f    = lambda v: (1.0 - v[0])**2 + b * (v[1] - v[0]**2)**2
+grad = lambda v: [-2.0 * (1.0 - v[0]) - 4.0 * b * v[0] * (v[1] - v[0]**2), 2.0 * b * (v[1] - v[0]**2)]
+hess = lambda v: [[2.0 - 4.0 * b * v[1] + 12.0 * b * v[0]**2, -4.0 * b * v[0]], [-4.0 * b * v[0], 2.0 * b]]
+
+x0 = [${x0[0].toFixed(1)}, 1.0]
+for name, opt in [
+    ("SteepestDescent", SteepestDescent(f, x0, grad=grad, tol=1e-6, max_iter=5000)),
+    ("BFGS",            BFGS(f, x0, grad=grad, tol=1e-9)),
+    ("NewtonOptimize",  NewtonOptimize(f, x0, grad=grad, hess=hess, tol=1e-10)),
+]:
+    x_opt, f_opt = opt.solve()
+    print(f"{name:<16}: x* = [{x_opt[0]:.6f}, {x_opt[1]:.6f}], f = {f_opt:.2e} ({len(opt.history)-1} iters)")`;
+      bindCodeBlock(stage, pyCode, onRunInPython);
+    };
+
+    bEl.addEventListener('input', render);
+    x0El.addEventListener('input', render);
+    render();
+  }
+
+  function drawQuad() {
+    content.innerHTML = `
+      <div class="lab-formula-bar">
+        $$f(x, y) = \\tfrac{1}{2}\\left(x^2 + \\kappa\\, y^2\\right), \\qquad \\text{cond}(\\nabla^2 f) = \\kappa, \\qquad x^* = (0, 0)$$
+      </div>
+      <div class="lab-controls">
+        <div class="ctrl-group">
+          <label for="opt-kappa">Condition number κ <span id="opt-kappa-val" class="ctrl-val">25</span></label>
+          <input id="opt-kappa" type="range" min="2" max="60" step="2" value="25" />
+        </div>
+      </div>
+      <div id="quad-opt-stats" class="stat-row"></div>
+      <div class="lab-split-equal">
+        <div class="chart-box">
+          <div class="chart-title">
+            <span>Elliptic Contours &amp; Zig-Zag vs. Newton</span>
+            <span class="chart-sub">SteepestDescent zig-zags as κ grows; Newton takes 1 step</span>
+          </div>
+          <canvas id="quad-opt-c1" class="chart-canvas"></canvas>
+          <div id="quad-opt-l1" class="chart-legend"></div>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title">
+            <span>Gradient Norm Decay</span>
+            <span class="chart-sub">log₁₀ ||∇f(xₖ)||₂ vs iteration k</span>
+          </div>
+          <canvas id="quad-opt-c2" class="chart-canvas"></canvas>
+          <div id="quad-opt-l2" class="chart-legend"></div>
+        </div>
+      </div>`;
+    renderMathIn(content);
+
+    const kEl = content.querySelector('#opt-kappa');
+    const kVal = content.querySelector('#opt-kappa-val');
+
+    const render = () => {
+      const c = getThemeColors();
+      const kappa = parseFloat(kEl.value);
+      kVal.textContent = String(kappa);
+      const x0 = [2.2, 0.9];
+      const f = ([x, y]) => 0.5 * (x * x + kappa * y * y);
+      const g = ([x, y]) => [x, kappa * y];
+      const h = () => [[1, 0], [0, kappa]];
+
+      const sd = M.steepestDescent(f, x0, g, 1e-10, 400);
+      const bfgs = M.bfgsOptimize(f, x0, g, 1e-10, 100);
+      const nt = M.newtonOptimize(f, x0, g, h, 1e-12, 20);
+
+      content.querySelector('#quad-opt-stats').innerHTML = `
+        <div class="stat-box"><div class="stat-label">Condition Number κ</div><div class="stat-value">${kappa}</div></div>
+        <div class="stat-box"><div class="stat-label">SteepestDescent</div><div class="stat-value warn">${sd.history.length - 1} iters</div></div>
+        <div class="stat-box"><div class="stat-label">BFGS</div><div class="stat-value good">${bfgs.history.length - 1} iters</div></div>
+        <div class="stat-box"><div class="stat-label">NewtonOptimize</div><div class="stat-value good">${nt.history.length - 1} iter (exact!)</div></div>`;
+
+      renderContourPlot(content.querySelector('#quad-opt-c1'), {
+        fn: (x, y) => f([x, y]),
+        xRange: [-0.6, 2.6],
+        yRange: [-1.2, 1.2],
+        levels: [0.05, 0.2, 0.6, 1.8, 4.5, 10, 20],
+        start: x0,
+        minimum: [0, 0],
+        xLabel: 'x',
+        yLabel: 'y',
+        paths: [
+          { points: sd.path, color: c.c2, width: 1.9, markers: true },
+          { points: bfgs.path, color: c.c1, width: 2.2, markers: true },
+          { points: nt.path, color: c.c3, width: 2.3, markers: true },
+        ],
+      });
+      renderLegend(content.querySelector('#quad-opt-l1'), [
+        { label: `SteepestDescent (${sd.history.length - 1} it)`, color: c.c2 },
+        { label: `BFGS (${bfgs.history.length - 1} it)`, color: c.c1 },
+        { label: `NewtonOptimize (${nt.history.length - 1} it)`, color: c.c3 },
+      ]);
+
+      renderPlot(content.querySelector('#quad-opt-c2'), {
+        xLabel: 'Iteration k',
+        yLabel: '||∇f(xₖ)||₂ (log)',
+        logY: true,
+        yRange: [1e-13, 1e2],
+        series: [
+          { points: sd.history.slice(0, 60).map((r) => [r.iter, Math.max(r.gnorm, 1e-14)]), color: c.c2, width: 2.0 },
+          { points: bfgs.history.map((r) => [r.iter, Math.max(r.gnorm, 1e-14)]), color: c.c1, width: 2.2, markers: true },
+          { points: nt.history.map((r) => [r.iter, Math.max(r.gnorm, 1e-14)]), color: c.c3, width: 2.3, markers: true },
+        ],
+      });
+      renderLegend(content.querySelector('#quad-opt-l2'), [
+        { label: 'SteepestDescent', color: c.c2 },
+        { label: 'BFGS', color: c.c1 },
+        { label: 'NewtonOptimize (exact quadratic = 1 step)', color: c.c3 },
+      ]);
+
+      const pyCode = `from numethods import SteepestDescent, BFGS, NewtonOptimize
+
+kappa = ${kappa}.0
+f    = lambda v: 0.5 * (v[0]**2 + kappa * v[1]**2)
+grad = lambda v: [v[0], kappa * v[1]]
+hess = lambda v: [[1.0, 0.0], [0.0, kappa]]
+
+for name, opt in [
+    ("SteepestDescent", SteepestDescent(f, [2.2, 0.9], grad=grad, tol=1e-10)),
+    ("BFGS",            BFGS(f, [2.2, 0.9], grad=grad, tol=1e-10)),
+    ("NewtonOptimize",  NewtonOptimize(f, [2.2, 0.9], grad=grad, hess=hess, tol=1e-12)),
+]:
+    x_opt, f_opt = opt.solve()
+    print(f"{name:<16}: {len(opt.history)-1:3d} iters, f = {f_opt:.2e}")`;
+      bindCodeBlock(stage, pyCode, onRunInPython);
+    };
+
+    kEl.addEventListener('input', render);
+    render();
+  }
+
+  function draw1D() {
+    const funcs1d = {
+      quartic: {
+        name: 'x⁴ − 3x³ + 2 on [0, 4] (exact x* = 2.25)',
+        f: (x) => x ** 4 - 3 * x ** 3 + 2,
+        a: 0, b: 4, xStar: 2.25,
+        pyF: 'lambda x: x**4 - 3.0 * x**3 + 2.0',
+        latex: 'f(x) = x^4 - 3x^3 + 2 \\text{ on } [0, 4], \\qquad x^* = \\frac{9}{4} = 2.25',
+      },
+      sinquad: {
+        name: '(x − 1.2)² + sin(2x) on [-1, 3]',
+        f: (x) => (x - 1.2) ** 2 + Math.sin(2 * x),
+        a: -1, b: 3, xStar: 2.215685978,
+        pyF: 'lambda x: (x - 1.2)**2 + math.sin(2.0 * x)',
+        latex: 'f(x) = (x - 1.2)^2 + \\sin(2x) \\text{ on } [-1, 3]',
+      },
+      expx: {
+        name: 'eˣ − 3x on [0, 3] (exact x* = ln 3)',
+        f: (x) => Math.exp(x) - 3 * x,
+        a: 0, b: 3, xStar: Math.log(3),
+        pyF: 'lambda x: math.exp(x) - 3.0 * x',
+        latex: 'f(x) = e^x - 3x \\text{ on } [0, 3], \\qquad x^* = \\ln(3) \\approx 1.098612',
+      },
+    };
+
+    content.innerHTML = `
+      <div id="opt1d-formula" class="lab-formula-bar"></div>
+      <div class="lab-controls">
+        <div class="ctrl-group">
+          <label for="opt1d-fn">1D Objective Function</label>
+          <select id="opt1d-fn">
+            <option value="quartic">x⁴ − 3x³ + 2 (exact x* = 2.25)</option>
+            <option value="expx">eˣ − 3x (exact x* = ln 3)</option>
+            <option value="sinquad">(x − 1.2)² + sin(2x)</option>
+          </select>
+        </div>
+        <div class="ctrl-group">
+          <label for="opt1d-tol">Tolerance 10⁻ᵏ <span id="opt1d-tol-val" class="ctrl-val">1e-10</span></label>
+          <input id="opt1d-tol" type="range" min="4" max="12" step="1" value="10" />
+        </div>
+      </div>
+      <div id="opt1d-stats" class="stat-row"></div>
+      <div class="lab-split-equal">
+        <div class="chart-box">
+          <div class="chart-title">
+            <span>1D Objective Landscape f(x)</span>
+            <span class="chart-sub">vertical line marks converged minimum x*</span>
+          </div>
+          <canvas id="opt1d-c1" class="chart-canvas"></canvas>
+          <div id="opt1d-l1" class="chart-legend"></div>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title">
+            <span>Bracket Shrinkage Race</span>
+            <span class="chart-sub">log₁₀(bₖ − aₖ): Golden ratio φ vs. Brent parabolic</span>
+          </div>
+          <canvas id="opt1d-c2" class="chart-canvas"></canvas>
+          <div id="opt1d-l2" class="chart-legend"></div>
+        </div>
+      </div>`;
+
+    const fnSel = content.querySelector('#opt1d-fn');
+    const tolEl = content.querySelector('#opt1d-tol');
+    const tolVal = content.querySelector('#opt1d-tol-val');
+
+    const render = () => {
+      const c = getThemeColors();
+      const item = funcs1d[fnSel.value];
+      const tol = Math.pow(10, -parseInt(tolEl.value, 10));
+      tolVal.textContent = tol.toExponential(0);
+
+      const fEl = content.querySelector('#opt1d-formula');
+      fEl.innerHTML = `$$${item.latex}$$`;
+      renderMathIn(fEl);
+
+      const gs = M.goldenSection(item.f, item.a, item.b, tol);
+      const bm = M.brentMinimize(item.f, item.a, item.b, tol);
+
+      content.querySelector('#opt1d-stats').innerHTML = `
+        <div class="stat-box"><div class="stat-label">Minimizer x*</div><div class="stat-value good">${bm.x.toFixed(9)}</div></div>
+        <div class="stat-box"><div class="stat-label">Minimum f(x*)</div><div class="stat-value">${bm.fx.toFixed(8)}</div></div>
+        <div class="stat-box"><div class="stat-label">GoldenSection</div><div class="stat-value">${gs.history.length} iters</div></div>
+        <div class="stat-box"><div class="stat-label">BrentMinimize</div><div class="stat-value good">${bm.history.length} iters (${(gs.history.length / Math.max(bm.history.length, 1)).toFixed(1)}× faster)</div></div>`;
+
+      const xs = Array.from({ length: 160 }, (_, i) => item.a + ((item.b - item.a) * i) / 159);
+      renderPlot(content.querySelector('#opt1d-c1'), {
+        xLabel: 'x',
+        yLabel: 'f(x)',
+        vLines: [{ x: bm.x, color: c.c3, label: `x*=${bm.x.toFixed(3)}` }],
+        series: [
+          { points: xs.map((x) => [x, item.f(x)]), color: c.c1, width: 2.2 },
+          { points: [[bm.x, bm.fx]], color: c.c3, type: 'scatter', radius: 4.5 },
+        ],
+      });
+      renderLegend(content.querySelector('#opt1d-l1'), [
+        { label: 'Objective f(x)', color: c.c1 },
+        { label: `Minimum (${bm.x.toFixed(5)}, ${bm.fx.toFixed(5)})`, color: c.c3 },
+      ]);
+
+      renderPlot(content.querySelector('#opt1d-c2'), {
+        xLabel: 'Iteration k',
+        yLabel: 'Bracket width bₖ − aₖ (log)',
+        logY: true,
+        yRange: [1e-13, 1e1],
+        series: [
+          { points: gs.history.map((h) => [h.iter, Math.max(h.width, 1e-14)]), color: c.c2, width: 2.0 },
+          { points: bm.history.map((h) => [h.iter, Math.max(h.width, 1e-14)]), color: c.c1, width: 2.3, markers: true },
+        ],
+      });
+      renderLegend(content.querySelector('#opt1d-l2'), [
+        { label: `GoldenSection (${gs.history.length} it, linear rate 0.618)`, color: c.c2 },
+        { label: `BrentMinimize (${bm.history.length} it, parabolic superlinear)`, color: c.c1 },
+      ]);
+
+      const pyCode = `import math
+from numethods import GoldenSection, BrentMinimize
+
+f = ${item.pyF}
+gs = GoldenSection(f, ${item.a}, ${item.b}, tol=${tol.toExponential(0)})
+bm = BrentMinimize(f, ${item.a}, ${item.b}, tol=${tol.toExponential(0)})
+
+x_gs, f_gs = gs.solve()
+x_bm, f_bm = bm.solve()
+print(f"GoldenSection : x* = {x_gs:.10f}, f(x*) = {f_gs:.10f} ({len(gs.history)} iters)")
+print(f"BrentMinimize : x* = {x_bm:.10f}, f(x*) = {f_bm:.10f} ({len(bm.history)} iters)")`;
+      bindCodeBlock(stage, pyCode, onRunInPython);
+    };
+
+    fnSel.addEventListener('change', render);
+    tolEl.addEventListener('input', render);
+    render();
+  }
+
+  function redraw() {
+    if (sub === 'rosen') drawRosen();
+    else if (sub === 'quad') drawQuad();
+    else draw1D();
+  }
+
+  subBtns.forEach((b) => {
+    b.addEventListener('click', () => {
+      subBtns.forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      sub = b.dataset.optSub;
+      redraw();
+    });
+  });
+
+  redraw();
+  return { redraw };
+}
+
+/* =========================================================================
    LAB DISPATCHER
    ========================================================================= */
 
@@ -2218,6 +3277,8 @@ const LAB_RENDERERS = {
   ode: renderOdeLab,
   calc: renderCalcLab,
   fitting: renderFittingLab,
+  bvp: renderBvpLab,
+  opt: renderOptLab,
 };
 
 export function initLabs(onRunInPython) {

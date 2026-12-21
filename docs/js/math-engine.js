@@ -201,20 +201,26 @@ export function choleskyDecompose(A) {
 
 export function jacobiSolve(A, b, tol = 1e-10, maxIter = 200) {
   const n = A.length;
+  const diagTol = pivotTol(maxAbsMat(A), n);
+  const normA = froNorm(A);
+  const normB = vecNorm2(b);
   let x = new Array(n).fill(0);
   const history = [];
   for (let iter = 0; iter < maxIter; iter++) {
     const xn = new Array(n).fill(0);
     for (let i = 0; i < n; i++) {
-      if (Math.abs(A[i][i]) <= 1e-15) return { converged: false, x, history, reason: 'Zero diagonal' };
+      if (Math.abs(A[i][i]) <= diagTol) return { converged: false, x, history, reason: 'Zero diagonal' };
       let s = 0;
       for (let j = 0; j < n; j++) if (j !== i) s += A[i][j] * x[j];
       xn[i] = (b[i] - s) / A[i][i];
     }
     const res = residualNorm(A, xn, b);
     history.push(res);
-    if (!Number.isFinite(res) || res > 1e12) return { converged: false, x: xn, history, reason: 'Diverged' };
-    if (relTolReached(res, vecNorm2(xn), tol)) return { converged: true, x: xn, history };
+    if (!Number.isFinite(res) || res > 1e12 * Math.max(1, normB)) {
+      return { converged: false, x: xn, history, reason: 'Diverged' };
+    }
+    const scale = normB + normA * vecNorm2(xn);
+    if (scale === 0 ? res <= tol : res <= tol * scale) return { converged: true, x: xn, history };
     x = xn;
   }
   return { converged: false, x, history, reason: 'max_iter reached' };
@@ -222,11 +228,14 @@ export function jacobiSolve(A, b, tol = 1e-10, maxIter = 200) {
 
 export function sorSolve(A, b, omega = 1.0, tol = 1e-10, maxIter = 200) {
   const n = A.length;
+  const diagTol = pivotTol(maxAbsMat(A), n);
+  const normA = froNorm(A);
+  const normB = vecNorm2(b);
   const x = new Array(n).fill(0);
   const history = [];
   for (let iter = 0; iter < maxIter; iter++) {
     for (let i = 0; i < n; i++) {
-      if (Math.abs(A[i][i]) <= 1e-15) return { converged: false, x, history, reason: 'Zero diagonal' };
+      if (Math.abs(A[i][i]) <= diagTol) return { converged: false, x, history, reason: 'Zero diagonal' };
       let s = 0;
       for (let j = 0; j < n; j++) if (j !== i) s += A[i][j] * x[j];
       const gs = (b[i] - s) / A[i][i];
@@ -234,8 +243,75 @@ export function sorSolve(A, b, omega = 1.0, tol = 1e-10, maxIter = 200) {
     }
     const res = residualNorm(A, x, b);
     history.push(res);
-    if (!Number.isFinite(res) || res > 1e12) return { converged: false, x: x.slice(), history, reason: 'Diverged' };
-    if (relTolReached(res, vecNorm2(x), tol)) return { converged: true, x: x.slice(), history };
+    if (!Number.isFinite(res) || res > 1e12 * Math.max(1, normB)) {
+      return { converged: false, x: x.slice(), history, reason: 'Diverged' };
+    }
+    const scale = normB + normA * vecNorm2(x);
+    if (scale === 0 ? res <= tol : res <= tol * scale) return { converged: true, x: x.slice(), history };
+  }
+  return { converged: false, x: x.slice(), history, reason: 'max_iter reached' };
+}
+
+export function conjugateGradient(A, b, tol = 1e-10, maxIter = null, preconditioner = null) {
+  const n = A.length;
+  const scaleMat = maxAbsMat(A);
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      if (Math.abs(A[i][j] - A[j][i]) > 1e-12 * scaleMat) {
+        return { converged: false, x: new Array(n).fill(0), history: [], reason: 'NotSymmetricError' };
+      }
+    }
+  }
+  const lim = maxIter ?? Math.max(2 * n, 100);
+  const normA = froNorm(A);
+  const normB = vecNorm2(b);
+  const diagTol = pivotTol(scaleMat, n);
+  let invDiag = null;
+  if (preconditioner === 'jacobi') {
+    invDiag = [];
+    for (let i = 0; i < n; i++) {
+      if (A[i][i] <= diagTol) {
+        return { converged: false, x: new Array(n).fill(0), history: [], reason: 'NotPositiveDefiniteError' };
+      }
+      invDiag.push(1.0 / A[i][i]);
+    }
+  }
+  const applyM = (r) => (invDiag ? r.map((v, i) => v * invDiag[i]) : r.slice());
+
+  const x = new Array(n).fill(0);
+  let r = b.slice();
+  const history = [];
+  const r0Norm = vecNorm2(r);
+  if (normB === 0 ? r0Norm <= tol : r0Norm <= tol * normB) {
+    history.push(r0Norm);
+    return { converged: true, x, history };
+  }
+  let z = applyM(r);
+  let p = z.slice();
+  let rz = dot(r, z);
+
+  for (let iter = 0; iter < lim; iter++) {
+    const Ap = matVec(A, p);
+    const pAp = dot(p, Ap);
+    if (pAp <= pivotTol(scaleMat, n) * dot(p, p)) {
+      return { converged: false, x: x.slice(), history, reason: 'NotPositiveDefiniteError' };
+    }
+    const alpha = rz / pAp;
+    for (let i = 0; i < n; i++) {
+      x[i] += alpha * p[i];
+      r[i] -= alpha * Ap[i];
+    }
+    const res = vecNorm2(r);
+    history.push(res);
+    const scale = normB + normA * vecNorm2(x);
+    if (scale === 0 ? res <= tol : res <= tol * scale) {
+      return { converged: true, x: x.slice(), history };
+    }
+    z = applyM(r);
+    const rzNew = dot(r, z);
+    const beta = rzNew / rz;
+    for (let i = 0; i < n; i++) p[i] = z[i] + beta * p[i];
+    rz = rzNew;
   }
   return { converged: false, x: x.slice(), history, reason: 'max_iter reached' };
 }
@@ -513,6 +589,135 @@ export function secantRoot(f, x0, x1, tol = 1e-10, maxIter = 100) {
   return { converged: false, steps, root: b };
 }
 
+function fdJacobian(F, x) {
+  const n = x.length;
+  const J = Array.from({ length: n }, () => new Array(n).fill(0));
+  const stepBase = Math.cbrt(EPS);
+  for (let j = 0; j < n; j++) {
+    const h = stepBase * Math.max(1.0, Math.abs(x[j]));
+    const xp = x.slice();
+    const xm = x.slice();
+    xp[j] += h;
+    xm[j] -= h;
+    const fp = F(xp);
+    const fm = F(xm);
+    const denom = xp[j] - xm[j];
+    for (let i = 0; i < n; i++) J[i][j] = (fp[i] - fm[i]) / denom;
+  }
+  return J;
+}
+
+export function newtonSystem(F, x0, J = null, tol = 1e-10, maxIter = 80, damping = true) {
+  let x = x0.slice();
+  let fx = F(x);
+  let fnorm = vecNorm2(fx);
+  const steps = [{ iter: 0, x: x.slice(), fnorm, stepNorm: 0, alpha: 1.0 }];
+  if (fnorm <= tol) return { converged: true, x, steps };
+
+  for (let k = 1; k <= maxIter; k++) {
+    const Jmat = J ? J(x) : fdJacobian(F, x);
+    let dx;
+    try {
+      dx = luDecompose(Jmat).solve(fx.map((v) => -v));
+    } catch (e) {
+      return { converged: false, x, steps, reason: e.message };
+    }
+    let alpha = 1.0;
+    let xNew = x.map((v, i) => v + dx[i]);
+    let fNew = F(xNew);
+    let fnNew = vecNorm2(fNew);
+    if (damping) {
+      const phi0 = 0.5 * fnorm * fnorm;
+      for (let bt = 0; bt < 20; bt++) {
+        if (Number.isFinite(fnNew) && 0.5 * fnNew * fnNew <= (1.0 - 2e-4 * alpha) * phi0) break;
+        alpha *= 0.5;
+        xNew = x.map((v, i) => v + alpha * dx[i]);
+        fNew = F(xNew);
+        fnNew = vecNorm2(fNew);
+      }
+    }
+    const stepNorm = alpha * vecNorm2(dx);
+    x = xNew;
+    fx = fNew;
+    fnorm = fnNew;
+    steps.push({ iter: k, x: x.slice(), fnorm, stepNorm, alpha });
+    if (fnorm <= tol || stepNorm <= tol * (1.0 + vecNorm2(x))) {
+      return { converged: true, x, steps };
+    }
+  }
+  return { converged: false, x, steps, reason: 'max_iter reached' };
+}
+
+export function broydenSystem(F, x0, J0 = null, tol = 1e-10, maxIter = 120) {
+  let x = x0.slice();
+  const n = x.length;
+  let fx = F(x);
+  let fnorm = vecNorm2(fx);
+  const steps = [{ iter: 0, x: x.slice(), fnorm, stepNorm: 0 }];
+  if (fnorm <= tol) return { converged: true, x, steps };
+
+  const invertMat = (M) => {
+    const lu = luDecompose(M);
+    const inv = Array.from({ length: n }, () => new Array(n).fill(0));
+    for (let j = 0; j < n; j++) {
+      const e = new Array(n).fill(0);
+      e[j] = 1;
+      const col = lu.solve(e);
+      for (let i = 0; i < n; i++) inv[i][j] = col[i];
+    }
+    return inv;
+  };
+
+  let Binv;
+  try {
+    Binv = invertMat(J0 ? J0(x) : fdJacobian(F, x));
+  } catch (e) {
+    return { converged: false, x, steps, reason: e.message };
+  }
+
+  for (let k = 1; k <= maxIter; k++) {
+    const s = matVec(Binv, fx.map((v) => -v));
+    const stepNorm = vecNorm2(s);
+    const xNew = x.map((v, i) => v + s[i]);
+    const fNew = F(xNew);
+    const fnNew = vecNorm2(fNew);
+    if (!Number.isFinite(fnNew)) {
+      return { converged: false, x, steps, reason: 'Diverged' };
+    }
+    const y = fNew.map((v, i) => v - fx[i]);
+    const By = matVec(Binv, y);
+    const denom = dot(s, By);
+    if (Math.abs(denom) > 1e-14 * stepNorm * vecNorm2(By)) {
+      const diff = s.map((v, i) => v - By[i]);
+      const sTB = new Array(n).fill(0);
+      for (let j = 0; j < n; j++) {
+        let acc = 0;
+        for (let i = 0; i < n; i++) acc += s[i] * Binv[i][j];
+        sTB[j] = acc;
+      }
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) {
+          Binv[i][j] += (diff[i] * sTB[j]) / denom;
+        }
+      }
+    } else {
+      try {
+        Binv = invertMat(J0 ? J0(xNew) : fdJacobian(F, xNew));
+      } catch {
+        // Keep previous inverse approximation
+      }
+    }
+    x = xNew;
+    fx = fNew;
+    fnorm = fnNew;
+    steps.push({ iter: k, x: x.slice(), fnorm, stepNorm });
+    if (fnorm <= tol || stepNorm <= tol * (1.0 + vecNorm2(x))) {
+      return { converged: true, x, steps };
+    }
+  }
+  return { converged: false, x, steps, reason: 'max_iter reached' };
+}
+
 /* =========================================================================
    4. Interpolation (numethods/interpolation.py)
    ========================================================================= */
@@ -549,12 +754,22 @@ export function newtonInterp(xs, ys) {
 
 export function barycentricLagrange(xs, ys) {
   const n = xs.length;
-  const w = new Array(n).fill(1);
+  const logMag = new Array(n).fill(0);
+  const sign = new Array(n).fill(1);
   for (let i = 0; i < n; i++) {
-    let p = 1;
-    for (let j = 0; j < n; j++) if (j !== i) p *= xs[i] - xs[j];
-    w[i] = 1 / p;
+    let lm = 0;
+    let sg = 1;
+    for (let j = 0; j < n; j++) {
+      if (j === i) continue;
+      const d = xs[i] - xs[j];
+      if (d < 0) sg = -sg;
+      lm -= Math.log(Math.abs(d));
+    }
+    logMag[i] = lm;
+    sign[i] = sg;
   }
+  const maxLog = Math.max(...logMag);
+  const w = logMag.map((lm, i) => sign[i] * Math.exp(lm - maxLog));
   return {
     weights: w,
     evaluate(t) {
@@ -769,8 +984,12 @@ function eig2(a, b, c, d) {
 }
 
 export function qrEigenvalues(A, maxIter = 500) {
-  const H = cloneMat(A);
-  const n = H.length;
+  const scale = maxAbsMat(A);
+  const n = A.length;
+  if (scale === 0) {
+    return { eigenvalues: Array.from({ length: n }, () => ({ re: 0, im: 0 })), sweeps: 0, schur: cloneMat(A) };
+  }
+  const H = A.map((r) => r.map((v) => v / scale));
   // Hessenberg reduction
   for (let k = 0; k < n - 2; k++) {
     const col = [];
@@ -813,7 +1032,7 @@ export function qrEigenvalues(A, maxIter = 500) {
     total++;
 
     let tr, det;
-    if (its === 10 || its === 20) {
+    if (its > 0 && its % 10 === 0) {
       const ex = Math.abs(H[p][p - 1]) + Math.abs(H[p - 1][p - 2]);
       const h = 0.75 * ex + H[p][p];
       tr = 2 * h;
@@ -859,24 +1078,32 @@ export function qrEigenvalues(A, maxIter = 500) {
   while (i < n) {
     if (i + 1 < n && Math.abs(H[i + 1][i]) > 1e-13 * (norm || 1)) {
       const pair = eig2(H[i][i], H[i][i + 1], H[i + 1][i], H[i + 1][i + 1]);
-      vals.push(...pair);
+      vals.push(...pair.map((z) => ({ re: z.re * scale, im: z.im * scale })));
       i += 2;
     } else {
-      vals.push({ re: H[i][i], im: 0 });
+      vals.push({ re: H[i][i] * scale, im: 0 });
       i++;
     }
   }
   vals.sort((a, b) => Math.hypot(b.re, b.im) - Math.hypot(a.re, a.im) || b.re - a.re);
-  return { eigenvalues: vals, sweeps: total, schur: H };
+  return { eigenvalues: vals, sweeps: total, schur: H.map((r) => r.map((v) => v * scale)) };
 }
 
 export function svdJacobi(AIn, tol = 1e-12, maxSweeps = 100) {
   const m = AIn.length;
   const n = AIn[0].length;
+  const scale = maxAbsMat(AIn);
   const transposed = m < n;
-  const A = transposed ? transpose(AIn) : cloneMat(AIn);
-  const rows = A.length;
-  const k = A[0].length;
+  const raw = transposed ? transpose(AIn) : cloneMat(AIn);
+  const rows = raw.length;
+  const k = raw[0].length;
+  if (scale === 0) {
+    const U = Array.from({ length: rows }, (_, i) => Array.from({ length: k }, (__, j) => (i === j ? 1 : 0)));
+    const V = Array.from({ length: k }, (_, i) => Array.from({ length: k }, (__, j) => (i === j ? 1 : 0)));
+    const sig = new Array(k).fill(0);
+    return transposed ? { U: V, S: sig, V: U, sweeps: 0 } : { U, S: sig, V, sweeps: 0 };
+  }
+  const A = raw.map((r) => r.map((v) => v / scale));
   const W = Array.from({ length: k }, (_, j) => A.map((r) => r[j]));
   const Vc = Array.from({ length: k }, (_, i) => Array.from({ length: k }, (__, j) => (i === j ? 1 : 0)));
 
@@ -908,14 +1135,15 @@ export function svdJacobi(AIn, tol = 1e-12, maxSweeps = 100) {
     if (!rotated) break;
   }
 
-  let sig = W.map((col) => vecNorm2(col));
-  const order = sig.map((_, i) => i).sort((a, b) => sig[b] - sig[a]);
-  sig = order.map((i) => sig[i]);
+  let sigScaled = W.map((col) => vecNorm2(col));
+  const order = sigScaled.map((_, i) => i).sort((a, b) => sigScaled[b] - sigScaled[a]);
+  sigScaled = order.map((i) => sigScaled[i]);
   const Wo = order.map((i) => W[i]);
   const Vo = order.map((i) => Vc[i]);
-  const Uo = Wo.map((col, idx) => (sig[idx] > 1e-14 ? col.map((v) => v / sig[idx]) : new Array(rows).fill(0)));
+  const Uo = Wo.map((col, idx) => (sigScaled[idx] > 1e-14 ? col.map((v) => v / sigScaled[idx]) : new Array(rows).fill(0)));
   const U = Array.from({ length: rows }, (_, r) => Array.from({ length: k }, (__, j) => Uo[j][r]));
   const V = Array.from({ length: k }, (_, r) => Array.from({ length: k }, (__, j) => Vo[j][r]));
+  const sig = sigScaled.map((s) => s * scale);
   return transposed ? { U: V, S: sig, V: U, sweeps } : { U, S: sig, V, sweeps };
 }
 
@@ -1352,3 +1580,491 @@ export function nonlinearFitLM(model, x, y, initParams, { lam0 = 1e-3, tol = 1e-
     evaluate: (t) => model(t, params),
   };
 }
+
+/* =========================================================================
+   9. Boundary Value Problems (numethods/bvp.py)
+   ========================================================================= */
+
+export function solveTridiagonalPivoted(subIn, diagIn, supIn, rhsIn) {
+  const n = diagIn.length;
+  const sub = subIn.slice();
+  const diag = diagIn.slice();
+  const sup = supIn.slice();
+  const sup2 = new Array(n).fill(0);
+  const rhs = rhsIn.slice();
+
+  let scale = 0;
+  for (let i = 0; i < n; i++) {
+    scale = Math.max(scale, Math.abs(sub[i]), Math.abs(diag[i]), Math.abs(sup[i]));
+  }
+  const tol = pivotTol(scale, n);
+
+  for (let i = 0; i < n - 1; i++) {
+    if (Math.abs(sub[i + 1]) > Math.abs(diag[i])) {
+      [diag[i], sub[i + 1]] = [sub[i + 1], diag[i]];
+      [sup[i], diag[i + 1]] = [diag[i + 1], sup[i]];
+      [sup2[i], sup[i + 1]] = [sup[i + 1], sup2[i]];
+      [rhs[i], rhs[i + 1]] = [rhs[i + 1], rhs[i]];
+    }
+    if (Math.abs(diag[i]) <= tol) throw new Error('SingularMatrixError: singular tridiagonal system');
+    const mult = sub[i + 1] / diag[i];
+    if (mult !== 0) {
+      diag[i + 1] -= mult * sup[i];
+      sup[i + 1] -= mult * sup2[i];
+      rhs[i + 1] -= mult * rhs[i];
+    }
+  }
+  if (Math.abs(diag[n - 1]) <= tol) throw new Error('SingularMatrixError: singular tridiagonal system');
+
+  const x = new Array(n).fill(0);
+  x[n - 1] = rhs[n - 1] / diag[n - 1];
+  if (n >= 2) x[n - 2] = (rhs[n - 2] - sup[n - 2] * x[n - 1]) / diag[n - 2];
+  for (let i = n - 3; i >= 0; i--) {
+    x[i] = (rhs[i] - sup[i] * x[i + 1] - sup2[i] * x[i + 2]) / diag[i];
+  }
+  return x;
+}
+
+export function linearBVP(p, q, r, a, b, ya, yb, n = 50, bc = ['dirichlet', 'dirichlet']) {
+  const h = (b - a) / n;
+  const invH2 = 1 / (h * h);
+  const inv2H = 1 / (2 * h);
+  const xs = Array.from({ length: n + 1 }, (_, i) => (i === n ? b : a + i * h));
+  const sub = new Array(n + 1).fill(0);
+  const diag = new Array(n + 1).fill(0);
+  const sup = new Array(n + 1).fill(0);
+  const rhs = new Array(n + 1).fill(0);
+
+  if (bc[0] === 'dirichlet') {
+    diag[0] = 1;
+    rhs[0] = ya;
+  } else {
+    const p0 = p(xs[0]);
+    const q0 = q(xs[0]);
+    const r0 = r(xs[0]);
+    diag[0] = -2 * invH2 + q0;
+    sup[0] = 2 * invH2;
+    rhs[0] = r0 + (2 / h - p0) * ya;
+  }
+
+  for (let i = 1; i < n; i++) {
+    const pi = p(xs[i]);
+    const qi = q(xs[i]);
+    const ri = r(xs[i]);
+    sub[i] = invH2 - pi * inv2H;
+    diag[i] = -2 * invH2 + qi;
+    sup[i] = invH2 + pi * inv2H;
+    rhs[i] = ri;
+  }
+
+  if (bc[1] === 'dirichlet') {
+    diag[n] = 1;
+    rhs[n] = yb;
+  } else {
+    const pn = p(xs[n]);
+    const qn = q(xs[n]);
+    const rn = r(xs[n]);
+    sub[n] = 2 * invH2;
+    diag[n] = -2 * invH2 + qn;
+    rhs[n] = rn - (2 / h + pn) * yb;
+  }
+
+  const ys = solveTridiagonalPivoted(sub, diag, sup, rhs);
+  return { xs, ys };
+}
+
+export function shootingBVP(f, a, b, ya, yb, s0 = 0, s1 = 1, h = 0.02, tol = 1e-9, maxIter = 50) {
+  const sys = (t, y) => [y[1], f(t, y[0], y[1])];
+  const shoot = (s) => {
+    const sol = odeSolveFixed('rk4', sys, a, [ya, s], h, b);
+    return { xs: sol.ts, ys: sol.ys.map((v) => v[0]), yEnd: sol.ys[sol.ys.length - 1][0] };
+  };
+  const history = [];
+  const g = (s) => {
+    const res = shoot(s);
+    const miss = res.yEnd - yb;
+    history.push({ iter: history.length, slope: s, residual: miss });
+    return miss;
+  };
+  const g0 = g(s0);
+  const g1 = g(s1);
+  let slope;
+  if (Math.abs(g0) <= tol) {
+    slope = s0;
+  } else if (Math.abs(g1) <= tol) {
+    slope = s1;
+  } else if ((g0 < 0 && g1 > 0) || (g0 > 0 && g1 < 0)) {
+    const r = brentRoot(g, s0, s1, tol, maxIter);
+    slope = r.root;
+  } else {
+    const r = secantRoot(g, s0, s1, tol, maxIter);
+    slope = r.root;
+  }
+  const finalSol = shoot(slope);
+  const converged = Number.isFinite(finalSol.yEnd) && Math.abs(finalSol.yEnd - yb) <= Math.max(tol * 100, 1e-5);
+  return { converged, xs: finalSol.xs, ys: finalSol.ys, slope, history };
+}
+
+export function finiteDifferenceBVP(f, a, b, ya, yb, n = 50, tol = 1e-10, maxIter = 50, yInit = null) {
+  const h = (b - a) / n;
+  const invH2 = 1 / (h * h);
+  const inv2H = 1 / (2 * h);
+  const xs = Array.from({ length: n + 1 }, (_, i) => (i === n ? b : a + i * h));
+  let y = yInit ? yInit.slice() : xs.map((x) => ya + ((yb - ya) * (x - a)) / (b - a));
+  y[0] = ya;
+  y[n] = yb;
+
+  const evalRes = (yv) => {
+    const res = new Array(n - 1).fill(0);
+    for (let i = 1; i < n; i++) {
+      const yp = (yv[i + 1] - yv[i - 1]) * inv2H;
+      const ypp = (yv[i - 1] - 2 * yv[i] + yv[i + 1]) * invH2;
+      res[i - 1] = ypp - f(xs[i], yv[i], yp);
+    }
+    return res;
+  };
+
+  let r = evalRes(y);
+  let rnorm = vecNorm2(r);
+  const history = [{ iter: 0, resNorm: rnorm, stepNorm: 0, alpha: 1 }];
+  const stepBase = Math.cbrt(EPS);
+
+  for (let k = 1; k <= maxIter; k++) {
+    if (rnorm <= tol) return { converged: true, xs, ys: y, history };
+    const m = n - 1;
+    const sub = new Array(m).fill(0);
+    const diag = new Array(m).fill(0);
+    const sup = new Array(m).fill(0);
+    const negR = r.map((v) => -v);
+
+    for (let i = 1; i < n; i++) {
+      const yi = y[i];
+      const ypi = (y[i + 1] - y[i - 1]) * inv2H;
+      const dy = stepBase * Math.max(1, Math.abs(yi));
+      const dyp = stepBase * Math.max(1, Math.abs(ypi));
+      const dfDy = (f(xs[i], yi + dy, ypi) - f(xs[i], yi - dy, ypi)) / (2 * dy);
+      const dfDyp = (f(xs[i], yi, ypi + dyp) - f(xs[i], yi, ypi - dyp)) / (2 * dyp);
+      const row = i - 1;
+      if (row > 0) sub[row] = invH2 + dfDyp * inv2H;
+      diag[row] = -2 * invH2 - dfDy;
+      if (row < m - 1) sup[row] = invH2 - dfDyp * inv2H;
+    }
+
+    let delta;
+    try {
+      delta = solveTridiagonalPivoted(sub, diag, sup, negR);
+    } catch (e) {
+      return { converged: false, xs, ys: y, history, reason: e.message };
+    }
+
+    let alpha = 1.0;
+    let yNew = y.slice();
+    let rNew = r;
+    let rnNew = Infinity;
+    for (let bt = 0; bt < 16; bt++) {
+      yNew = y.slice();
+      for (let i = 1; i < n; i++) yNew[i] += alpha * delta[i - 1];
+      rNew = evalRes(yNew);
+      rnNew = vecNorm2(rNew);
+      if (Number.isFinite(rnNew) && rnNew < (1 - 1e-4 * alpha) * rnorm) break;
+      alpha *= 0.5;
+    }
+
+    const stepNorm = alpha * vecNorm2(delta);
+    y = yNew;
+    r = rNew;
+    rnorm = rnNew;
+    history.push({ iter: k, resNorm: rnorm, stepNorm, alpha });
+    if (rnorm <= tol || stepNorm <= tol * (1 + vecNorm2(y))) {
+      return { converged: true, xs, ys: y, history };
+    }
+  }
+  return { converged: false, xs, ys: y, history, reason: 'max_iter reached' };
+}
+
+/* =========================================================================
+   10. Optimization (numethods/optimization.py)
+   ========================================================================= */
+
+export function goldenSection(f, aIn, bIn, tol = 1e-10, maxIter = 500) {
+  const phi = 0.5 * (Math.sqrt(5) - 1);
+  let a = aIn;
+  let b = bIn;
+  let x1 = b - phi * (b - a);
+  let x2 = a + phi * (b - a);
+  let f1 = f(x1);
+  let f2 = f(x2);
+  const history = [];
+  for (let k = 0; k < maxIter; k++) {
+    const mid = 0.5 * (a + b);
+    const width = b - a;
+    history.push({ iter: k, a, b, x: f1 <= f2 ? x1 : x2, fx: Math.min(f1, f2), width });
+    if (width <= tol * (1 + Math.abs(mid))) {
+      const xm = f1 <= f2 ? x1 : x2;
+      return { converged: true, x: xm, fx: Math.min(f1, f2), history };
+    }
+    if (f1 <= f2) {
+      b = x2;
+      x2 = x1;
+      f2 = f1;
+      x1 = b - phi * (b - a);
+      f1 = f(x1);
+    } else {
+      a = x1;
+      x1 = x2;
+      f1 = f2;
+      x2 = a + phi * (b - a);
+      f2 = f(x2);
+    }
+  }
+  const xm = f1 <= f2 ? x1 : x2;
+  return { converged: false, x: xm, fx: Math.min(f1, f2), history };
+}
+
+export function brentMinimize(f, aIn, bIn, tol = 1e-10, maxIter = 500) {
+  const cg = 0.5 * (3 - Math.sqrt(5));
+  let a = aIn;
+  let b = bIn;
+  let x = a + cg * (b - a);
+  let w = x;
+  let v = x;
+  let fx = f(x);
+  let fw = fx;
+  let fv = fx;
+  let d = 0;
+  let e = 0;
+  const history = [];
+
+  for (let k = 0; k < maxIter; k++) {
+    const xm = 0.5 * (a + b);
+    const tol1 = tol * Math.abs(x) + 1e-12;
+    const tol2 = 2 * tol1;
+    history.push({ iter: k, a, b, x, fx, width: b - a });
+    if (Math.abs(x - xm) <= tol2 - 0.5 * (b - a)) {
+      return { converged: true, x, fx, history };
+    }
+    let useGolden = true;
+    if (Math.abs(e) > tol1) {
+      const r = (x - w) * (fx - fv);
+      let q = (x - v) * (fx - fw);
+      let p = (x - v) * q - (x - w) * r;
+      q = 2 * (q - r);
+      if (q > 0) p = -p;
+      q = Math.abs(q);
+      const etemp = e;
+      e = d;
+      if (Math.abs(p) < Math.abs(0.5 * q * etemp) && p > q * (a - x) && p < q * (b - x)) {
+        d = p / q;
+        const u = x + d;
+        if (u - a < tol2 || b - u < tol2) d = x < xm ? tol1 : -tol1;
+        useGolden = false;
+      }
+    }
+    if (useGolden) {
+      e = x >= xm ? a - x : b - x;
+      d = cg * e;
+    }
+    const u = Math.abs(d) >= tol1 ? x + d : x + (d >= 0 ? tol1 : -tol1);
+    const fu = f(u);
+    if (fu <= fx) {
+      if (u >= x) a = x;
+      else b = x;
+      v = w; fv = fw;
+      w = x; fw = fx;
+      x = u; fx = fu;
+    } else {
+      if (u < x) a = u;
+      else b = u;
+      if (fu <= fw || w === x) {
+        v = w; fv = fw;
+        w = u; fw = fu;
+      } else if (fu <= fv || v === x || v === w) {
+        v = u; fv = fu;
+      }
+    }
+  }
+  return { converged: false, x, fx, history };
+}
+
+function fdGrad(f, x) {
+  const stepBase = Math.cbrt(EPS);
+  return x.map((xi, i) => {
+    const h = stepBase * Math.max(1, Math.abs(xi));
+    const xp = x.slice();
+    const xm = x.slice();
+    xp[i] += h;
+    xm[i] -= h;
+    return (f(xp) - f(xm)) / (xp[i] - xm[i]);
+  });
+}
+
+function fdHess(f, x) {
+  const n = x.length;
+  const h = x.map((xi) => Math.pow(EPS, 0.25) * Math.max(1, Math.abs(xi)));
+  const H = Array.from({ length: n }, () => new Array(n).fill(0));
+  const fx = f(x);
+  for (let i = 0; i < n; i++) {
+    const xp = x.slice();
+    const xm = x.slice();
+    xp[i] += h[i];
+    xm[i] -= h[i];
+    H[i][i] = (f(xp) - 2 * fx + f(xm)) / (h[i] * h[i]);
+    for (let j = i + 1; j < n; j++) {
+      const pp = x.slice(); pp[i] += h[i]; pp[j] += h[j];
+      const pm = x.slice(); pm[i] += h[i]; pm[j] -= h[j];
+      const mp = x.slice(); mp[i] -= h[i]; mp[j] += h[j];
+      const mm = x.slice(); mm[i] -= h[i]; mm[j] -= h[j];
+      const val = (f(pp) - f(pm) - f(mp) + f(mm)) / (4 * h[i] * h[j]);
+      H[i][j] = H[j][i] = val;
+    }
+  }
+  return H;
+}
+
+function armijoLineSearch(f, x, fx, g, d, alphaInit = 1.0, c1 = 1e-4) {
+  const slope = dot(g, d);
+  if (slope >= 0) return { alpha: 0, xNew: x.slice(), fNew: fx };
+  let alpha = alphaInit;
+  for (let bt = 0; bt < 40; bt++) {
+    const xNew = x.map((v, i) => v + alpha * d[i]);
+    const fNew = f(xNew);
+    if (Number.isFinite(fNew) && fNew <= fx + c1 * alpha * slope) {
+      return { alpha, xNew, fNew };
+    }
+    alpha *= 0.5;
+  }
+  const xNew = x.map((v, i) => v + alpha * d[i]);
+  return { alpha, xNew, fNew: f(xNew) };
+}
+
+export function steepestDescent(f, x0, grad = null, tol = 1e-8, maxIter = 2000) {
+  let x = x0.slice();
+  let fx = f(x);
+  let g = grad ? grad(x) : fdGrad(f, x);
+  let gnorm = vecNorm2(g);
+  const path = [x.slice()];
+  const history = [{ iter: 0, fx, gnorm, alpha: 0 }];
+  if (gnorm <= tol) return { converged: true, x, fx, history, path };
+
+  let alphaInit = 1.0;
+  for (let k = 1; k <= maxIter; k++) {
+    const d = g.map((v) => -v);
+    const { alpha, xNew, fNew } = armijoLineSearch(f, x, fx, g, d, alphaInit);
+    const s = xNew.map((v, i) => v - x[i]);
+    const gNew = grad ? grad(xNew) : fdGrad(f, xNew);
+    const y = gNew.map((v, i) => v - g[i]);
+    const sy = dot(s, y);
+    if (sy > 1e-14) {
+      alphaInit = Math.min(10, Math.max(1e-6, dot(s, s) / sy));
+    } else {
+      alphaInit = 1.0;
+    }
+    x = xNew;
+    fx = fNew;
+    g = gNew;
+    gnorm = vecNorm2(g);
+    path.push(x.slice());
+    history.push({ iter: k, fx, gnorm, alpha });
+    if (gnorm <= tol || (vecNorm2(s) <= tol * (1 + vecNorm2(x)) && gnorm <= Math.max(tol, 1e-6) * (1 + Math.abs(fx)))) {
+      return { converged: true, x, fx, history, path };
+    }
+  }
+  return { converged: false, x, fx, history, path };
+}
+
+export function bfgsOptimize(f, x0, grad = null, tol = 1e-8, maxIter = 500) {
+  const n = x0.length;
+  let x = x0.slice();
+  let fx = f(x);
+  let g = grad ? grad(x) : fdGrad(f, x);
+  let gnorm = vecNorm2(g);
+  const path = [x.slice()];
+  const history = [{ iter: 0, fx, gnorm, alpha: 0 }];
+  if (gnorm <= tol) return { converged: true, x, fx, history, path };
+
+  let H = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (__, j) => (i === j ? 1 : 0)));
+  let scaledInit = false;
+
+  for (let k = 1; k <= maxIter; k++) {
+    let d = matVec(H, g).map((v) => -v);
+    if (dot(g, d) >= 0) {
+      H = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (__, j) => (i === j ? 1 : 0)));
+      d = g.map((v) => -v);
+    }
+    const { alpha, xNew, fNew } = armijoLineSearch(f, x, fx, g, d, 1.0);
+    const s = xNew.map((v, i) => v - x[i]);
+    const gNew = grad ? grad(xNew) : fdGrad(f, xNew);
+    const y = gNew.map((v, i) => v - g[i]);
+    const sy = dot(s, y);
+    const yy = dot(y, y);
+    if (!scaledInit && sy > 1e-14 && yy > 1e-14) {
+      const gamma = sy / yy;
+      for (let i = 0; i < n; i++) H[i][i] = gamma;
+      scaledInit = true;
+    }
+    if (sy > 1e-14 * vecNorm2(s) * vecNorm2(y)) {
+      const rho = 1 / sy;
+      const Hy = matVec(H, y);
+      const yHy = dot(y, Hy);
+      const c1 = (1 + rho * yHy) * rho;
+      for (let i = 0; i < n; i++) {
+        for (let j = 0; j < n; j++) {
+          H[i][j] += c1 * s[i] * s[j] - rho * (s[i] * Hy[j] + Hy[i] * s[j]);
+        }
+      }
+    }
+    x = xNew;
+    fx = fNew;
+    g = gNew;
+    gnorm = vecNorm2(g);
+    path.push(x.slice());
+    history.push({ iter: k, fx, gnorm, alpha });
+    if (gnorm <= tol || (vecNorm2(s) <= tol * (1 + vecNorm2(x)) && gnorm <= Math.max(tol, 1e-6) * (1 + Math.abs(fx)))) {
+      return { converged: true, x, fx, history, path };
+    }
+  }
+  return { converged: false, x, fx, history, path };
+}
+
+export function newtonOptimize(f, x0, grad = null, hess = null, tol = 1e-10, maxIter = 200) {
+  const n = x0.length;
+  let x = x0.slice();
+  let fx = f(x);
+  let g = grad ? grad(x) : fdGrad(f, x);
+  let gnorm = vecNorm2(g);
+  const path = [x.slice()];
+  const history = [{ iter: 0, fx, gnorm, alpha: 0 }];
+  if (gnorm <= tol) return { converged: true, x, fx, history, path };
+
+  for (let k = 1; k <= maxIter; k++) {
+    const Hraw = hess ? hess(x) : fdHess(f, x);
+    // Symmetrize
+    const H = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (__, j) => 0.5 * (Hraw[i][j] + Hraw[j][i])));
+    let chol = choleskyDecompose(H);
+    if (!chol.ok) {
+      let minDiag = Infinity;
+      for (let i = 0; i < n; i++) if (H[i][i] < minDiag) minDiag = H[i][i];
+      let tau = minDiag <= 0 ? -minDiag + 1e-3 : 1e-3;
+      for (let tries = 0; tries < 25; tries++) {
+        const Hshift = H.map((row, i) => row.map((v, j) => (i === j ? v + tau : v)));
+        chol = choleskyDecompose(Hshift);
+        if (chol.ok) break;
+        tau = Math.max(2 * tau, 1e-3);
+      }
+    }
+    const d = chol.ok ? chol.solve(g.map((v) => -v)) : g.map((v) => -v);
+    const { alpha, xNew, fNew } = armijoLineSearch(f, x, fx, g, d, 1.0);
+    const s = xNew.map((v, i) => v - x[i]);
+    x = xNew;
+    fx = fNew;
+    g = grad ? grad(x) : fdGrad(f, x);
+    gnorm = vecNorm2(g);
+    path.push(x.slice());
+    history.push({ iter: k, fx, gnorm, alpha });
+    if (gnorm <= tol || (vecNorm2(s) <= tol * (1 + vecNorm2(x)) && gnorm <= Math.max(tol, 1e-6) * (1 + Math.abs(fx)))) {
+      return { converged: true, x, fx, history, path };
+    }
+  }
+  return { converged: false, x, fx, history, path };
+}
+

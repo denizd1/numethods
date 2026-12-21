@@ -81,16 +81,20 @@ class ODESolver:
     def __init__(
         self, f: Callable[[float, State], State], t0: float, y0: Union[float, Sequence[float]], h: float
     ):
-        if not h > 0:
+        if isinstance(h, bool) or not h > 0:
             raise ValueError("h must be positive (the direction is taken from t_end)")
+        if isinstance(y0, bool):
+            raise TypeError("y0 must be a real number or a non-empty sequence of real numbers")
         self.f = f
         self.t = float(t0)
-        self.h = h
+        self.h = float(h)
         if isinstance(y0, Real):
             self.y: State = float(y0)
             self.dim = None
         else:
             self.y = Vector(y0)
+            if len(self.y) == 0:
+                raise ValueError("y0 must not be empty")
             self.dim = len(self.y)
 
     # -- right-hand side and Jacobian -------------------------------------
@@ -220,6 +224,19 @@ class BackwardEuler(ODESolver):
     """Backward Euler: y_{n+1} = y_n + h f(t_{n+1}, y_{n+1}) (Newton; raises
     ConvergenceError if the Newton iteration fails)."""
 
+    def __init__(
+        self,
+        f,
+        t0,
+        y0,
+        h,
+        newton_tol: float = 1e-10,
+        newton_max_iter: int = 50,
+    ):
+        super().__init__(f, t0, y0, h)
+        self.newton_tol = newton_tol
+        self.newton_max_iter = newton_max_iter
+
     def _step(self, t, y, h):
         return self._implicit_solve(t + h, y, h, y)
 
@@ -227,6 +244,19 @@ class BackwardEuler(ODESolver):
 class ODETrapezoidal(ODESolver):
     """Implicit trapezoidal rule (Crank–Nicolson):
     y_{n+1} = y_n + h/2 [f(t_n, y_n) + f(t_{n+1}, y_{n+1})]."""
+
+    def __init__(
+        self,
+        f,
+        t0,
+        y0,
+        h,
+        newton_tol: float = 1e-10,
+        newton_max_iter: int = 50,
+    ):
+        super().__init__(f, t0, y0, h)
+        self.newton_tol = newton_tol
+        self.newton_max_iter = newton_max_iter
 
     def _step(self, t, y, h):
         base = y + 0.5 * h * self._rhs(t, y)  # f(t_n, y_n) evaluated once per step
@@ -256,6 +286,11 @@ class AdamsBashforth(ODESolver):
             raise ValueError("Only 2- and 3-step Adams-Bashforth are implemented")
         super().__init__(f, t0, y0, h)
         self.order = order
+
+    def step(self) -> State:
+        raise NotImplementedError(
+            "AdamsBashforth is a multistep method requiring prior history; use .solve(t_end)"
+        )
 
     def solve(self, t_end):
         ts = self._grid(t_end)
@@ -292,11 +327,27 @@ class AdamsMoulton(ODESolver):
 
     COEFFS = {1: (0.5, 0.5), 2: (5.0 / 12.0, 8.0 / 12.0, -1.0 / 12.0)}
 
-    def __init__(self, f, t0, y0, h, steps=2):
+    def __init__(
+        self,
+        f,
+        t0,
+        y0,
+        h,
+        steps=2,
+        newton_tol: float = 1e-10,
+        newton_max_iter: int = 50,
+    ):
         if steps not in self.COEFFS:
             raise ValueError("Only 1- and 2-step Adams-Moulton are implemented")
         super().__init__(f, t0, y0, h)
         self.steps = steps
+        self.newton_tol = newton_tol
+        self.newton_max_iter = newton_max_iter
+
+    def step(self) -> State:
+        raise NotImplementedError(
+            "AdamsMoulton is a multistep method requiring prior history; use .solve(t_end)"
+        )
 
     def solve(self, t_end):
         ts = self._grid(t_end)
@@ -332,6 +383,11 @@ class PredictorCorrector(ODESolver):
     Two evaluations of f per step; the first step is taken with RK4.
     The stability region is that of an explicit method.
     """
+
+    def step(self) -> State:
+        raise NotImplementedError(
+            "PredictorCorrector is a multistep method requiring prior history; use .solve(t_end)"
+        )
 
     def solve(self, t_end):
         ts = self._grid(t_end)
