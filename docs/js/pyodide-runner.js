@@ -106,13 +106,16 @@ for name, M in [
     ev = QREigenvalues(M).eigenvalues()
     print(f"{name:<20}: {ev}")
 
-# One-sided Jacobi SVD preserves tiny singular values where A^T A fails
+# One-sided Jacobi SVD preserves tiny singular values where A^T A collapses
 eps = 1e-9
-A_ill = Matrix([[1, 1], [eps, 0], [0, eps]])
-s_jacobi = SVD(A_ill).singular_values()
-lam_ata = QREigenvalues(A_ill.T @ A_ill).eigenvalues()[-1]
-print(f"\\nOne-sided Jacobi SVD : sigma_min = {s_jacobi[-1]:.6e}")
-print(f"Naive sqrt(eig(A^TA)): sigma_min = {math.sqrt(max(lam_ata, 0.0)):.6e}  (exact: {eps:.6e})")`,
+A_2x2 = Matrix([[1.0, 1.0], [0.0, eps]])
+s_j = SVD(A_2x2).singular_values()
+AtA = A_2x2.T @ A_2x2
+s_ata = [math.sqrt(max(l, 0.0)) for l in QREigenvalues(AtA).eigenvalues()]
+print(f"\\n2x2 [[1, 1], [0, {eps:.0e}]]  (|det A| = sigma_1 * sigma_2 = {eps:.0e}):")
+print(f"  float64 (A^T A)[1,1] = {AtA[1, 1]:.16f}  (rounded to 1 -> rank 1!)")
+print(f"  One-sided Jacobi SVD : sigma_min = {s_j[1]:.6e},  s1*s2 = {s_j[0]*s_j[1]:.6e}")
+print(f"  Naive sqrt(eig(A^TA)): sigma_min = {s_ata[1]:.6e},  s1*s2 = {s_ata[0]*s_ata[1]:.6e}")`,
 
   ode_stiff: `import math
 from numethods import Euler, RK4, BackwardEuler, ODETrapezoidal, RK45, DormandPrince

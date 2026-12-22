@@ -158,3 +158,23 @@ def test_qr_and_svd_survive_extreme_scales(scale):
     for a, b in zip(S, ref_s):
         assert a == pytest.approx(scale * b, rel=1e-11)
     assert all(math.isfinite(v) for v in S)
+
+
+@pytest.mark.parametrize("eps", [1e-6, 1e-8, 1e-9, 1e-12, 1e-15])
+def test_svd_upper_triangular_determinant_identity(eps):
+    # A = [[1, 1], [0, eps]] has |det A| = sigma_1 * sigma_2 = eps.
+    # For eps <= 1e-8, A^T A rounds 1 + eps^2 to 1.0 and loses sigma_2 completely.
+    A = Matrix([[1.0, 1.0], [0.0, eps]])
+    s = check_svd(A)
+    t = 2.0 + eps * eps
+    s1_exact = math.sqrt(0.5 * (t + math.sqrt(4.0 + eps**4)))
+    s2_exact = eps / s1_exact
+    assert s[0] == pytest.approx(s1_exact, rel=1e-12)
+    assert s[1] == pytest.approx(s2_exact, rel=1e-12)
+    assert s[0] * s[1] == pytest.approx(eps, rel=1e-12)
+    if eps <= 1e-9:
+        AtA = A.T @ A
+        assert AtA[1, 1] == 1.0
+        lam_min = QREigenvalues(AtA).eigenvalues()[-1]
+        assert math.sqrt(max(lam_min, 0.0)) == 0.0
+

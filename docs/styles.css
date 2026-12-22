@@ -870,8 +870,7 @@ code, pre, kbd, .mono {
 .ctrl-group label {
   font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.01em;
   color: var(--ink-muted);
   display: flex;
   justify-content: space-between;
@@ -1021,10 +1020,10 @@ input[type='range'] {
 }
 
 .stat-label {
-  font-size: 11.5px;
+  font-size: 11.8px;
+  font-weight: 500;
   color: var(--ink-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.01em;
   margin-bottom: 3px;
 }
 

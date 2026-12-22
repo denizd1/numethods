@@ -1323,11 +1323,15 @@ function renderEigenLab(stage, onRunInPython) {
       A: [[0, 0, 1], [1, 0, 0], [0, 1, 0]],
       shiftRange: [-2, 2], defaultShift: 0.8,
     },
-    svd_ill: {
-      name: 'Ill-Conditioned 3×2 (One-Sided Jacobi SVD vs AᵀA)',
-      A: [[1, 1], [1e-8, 0], [0, 1e-8]],
+    svd_2x2: {
+      name: '2×2 Upper-Triangular [[1, 1], [0, ε]] (SVD vs AᵀA + |det A| Check)',
       shiftRange: [-1, 2], defaultShift: 0.0,
-      rectangular: true,
+      svdMode: 'tri2x2',
+    },
+    svd_ill: {
+      name: '3×2 Ill-Conditioned Läuchli (SVD vs AᵀA)',
+      shiftRange: [-1, 2], defaultShift: 0.0,
+      svdMode: 'lauchli3x2',
     },
   };
 
@@ -1335,7 +1339,7 @@ function renderEigenLab(stage, onRunInPython) {
     <div class="lab-header">
       <div>
         <h3>05. Eigenvalues, Francis Double-Shift QR &amp; One-Sided Jacobi SVD</h3>
-        <p class="lab-subtitle">Sweep the shift \\(\\mu\\) in <code>InversePowerIteration</code>, compare linear <code>PowerIteration</code> against cubic <code>RayleighQuotientIteration</code>, compute complex spectra via Francis <code>QREigenvalues</code>, and inspect one-sided Jacobi <code>SVD</code>.</p>
+        <p class="lab-subtitle">Sweep the shift \\(\\mu\\) in <code>InversePowerIteration</code>, compare linear <code>PowerIteration</code> against cubic <code>RayleighQuotientIteration</code>, compute complex spectra via Francis <code>QREigenvalues</code>, or drag \\(\\varepsilon\\) to watch forming \\(A^TA\\) lose small singular values while one-sided Jacobi <code>SVD</code> preserves \\(\\sigma_1\\sigma_2 = |\\det A|\\).</p>
       </div>
       <div class="lab-source-links">
         <a class="source-pill" href="${GH_REPO}/numethods/eigen.py" target="_blank" rel="noopener noreferrer">eigen.py ↗</a>
@@ -1343,9 +1347,7 @@ function renderEigenLab(stage, onRunInPython) {
       </div>
     </div>
     <div class="lab-body">
-      <div class="lab-formula-bar">
-        $$(A - \\mu I)y = x, \\qquad R(x) = \\frac{x^T A x}{x^T x}, \\qquad A = U\\Sigma V^T \\;\\text{(Hestenes–Jacobi on } A \\text{ directly, never } A^TA\\text{)}$$
-      </div>
+      <div id="eig-formula" class="lab-formula-bar"></div>
       <div class="lab-controls">
         <div class="ctrl-group">
           <label for="eig-mat">Test Matrix</label>
@@ -1353,12 +1355,17 @@ function renderEigenLab(stage, onRunInPython) {
             <option value="sym">Symmetric 3×3 [[6,2,1],[2,3,1],[1,1,1]] (Tutorial 6)</option>
             <option value="demo">Symmetric 3×3 [[4,1,1],[1,3,0],[1,0,2]] (demo.py)</option>
             <option value="complex">Cyclic Permutation (Complex Eigenvalues!)</option>
-            <option value="svd_ill">Ill-Conditioned 3×2 (SVD vs AᵀA Test)</option>
+            <option value="svd_2x2">2×2 [[1, 1], [0, ε]] — SVD vs AᵀA (|det A| = σ₁σ₂)</option>
+            <option value="svd_ill">3×2 Läuchli [[1,1],[ε,0],[0,ε]] — SVD vs AᵀA</option>
           </select>
         </div>
         <div class="ctrl-group" id="eig-shift-wrap">
           <label for="eig-shift">Inverse Iteration Shift μ <span id="eig-shift-val" class="ctrl-val">2.20</span></label>
           <input id="eig-shift" type="range" min="-1" max="8" step="0.1" value="2.2" />
+        </div>
+        <div class="ctrl-group" id="eig-eps-wrap" style="display:none;">
+          <label for="eig-eps">Perturbation ε = 10⁻ᵖ <span id="eig-eps-val" class="ctrl-val">1.0e-9</span></label>
+          <input id="eig-eps" type="range" min="2" max="14" step="0.25" value="9" />
         </div>
       </div>
 
@@ -1368,13 +1375,13 @@ function renderEigenLab(stage, onRunInPython) {
         <div class="chart-box">
           <div class="chart-title">
             <span id="eig-chart-title">Eigenvalue Convergence: Power vs. Shifted Inverse vs. RQI</span>
-            <span class="chart-sub">log₁₀ |λₖ − λₖ₋₁|</span>
+            <span class="chart-sub" id="eig-chart-sub">log₁₀ |λₖ − λₖ₋₁|</span>
           </div>
           <canvas id="eig-chart" class="chart-canvas"></canvas>
           <div id="eig-legend" class="chart-legend"></div>
         </div>
         <div class="chart-box">
-          <div class="chart-title"><span>Spectrum &amp; Singular Values</span></div>
+          <div class="chart-title"><span id="eig-details-title">Spectrum &amp; Singular Values</span></div>
           <div id="eig-details"></div>
         </div>
       </div>
@@ -1385,6 +1392,8 @@ function renderEigenLab(stage, onRunInPython) {
   const matSel = stage.querySelector('#eig-mat');
   const shiftEl = stage.querySelector('#eig-shift');
   const shiftVal = stage.querySelector('#eig-shift-val');
+  const epsEl = stage.querySelector('#eig-eps');
+  const epsVal = stage.querySelector('#eig-eps-val');
 
   function formatComplex(z) {
     if (Math.abs(z.im) < 1e-10) return z.re.toFixed(6);
@@ -1397,68 +1406,159 @@ function renderEigenLab(stage, onRunInPython) {
     const spec = matrices[matSel.value];
     const shift = parseFloat(shiftEl.value);
     shiftVal.textContent = shift.toFixed(2);
-    stage.querySelector('#eig-shift-wrap').style.display = spec.rectangular ? 'none' : '';
+    const isSvdMode = Boolean(spec.svdMode);
+    stage.querySelector('#eig-shift-wrap').style.display = isSvdMode ? 'none' : '';
+    stage.querySelector('#eig-eps-wrap').style.display = isSvdMode ? '' : 'none';
 
-    const svd = M.svdJacobi(spec.A);
+    const formEl = stage.querySelector('#eig-formula');
 
-    if (spec.rectangular) {
-      // Compare one-sided Jacobi SVD vs naive A^T A
-      const AtA = M.matMul(M.transpose(spec.A), spec.A);
+    if (isSvdMode) {
+      const pVal = parseFloat(epsEl.value);
+      const eps = Math.pow(10, -pVal);
+      epsVal.textContent = eps.toExponential(1);
+      const is2x2 = spec.svdMode === 'tri2x2';
+
+      const Acur = is2x2
+        ? [[1, 1], [0, eps]]
+        : [[1, 1], [eps, 0], [0, eps]];
+      const svd = M.svdJacobi(Acur);
+      const AtA = M.matMul(M.transpose(Acur), Acur);
       const eigAtA = M.qrEigenvalues(AtA).eigenvalues;
       const sigmaFromAtA = eigAtA.map((z) => Math.sqrt(Math.max(z.re, 0)));
 
-      stage.querySelector('#eig-stats').innerHTML = `
-        <div class="stat-box"><div class="stat-label">One-Sided Jacobi σ_max</div><div class="stat-value good">${svd.S[0].toFixed(8)}</div></div>
-        <div class="stat-box"><div class="stat-label">One-Sided Jacobi σ_min</div><div class="stat-value good">${svd.S[1].toExponential(6)}</div></div>
-        <div class="stat-box"><div class="stat-label">Naive √λ(AᵀA) σ_min</div><div class="stat-value warn">${sigmaFromAtA[1].toExponential(3)} (lost!)</div></div>
-        <div class="stat-box"><div class="stat-label">Exact σ_min</div><div class="stat-value">1.000000e-8</div></div>`;
+      const exactS1 = is2x2
+        ? Math.sqrt(0.5 * ((2 + eps * eps) + Math.sqrt(4 + Math.pow(eps, 4))))
+        : Math.sqrt(2 + eps * eps);
+      const exactS2 = is2x2 ? eps / exactS1 : eps;
 
-      // Sweep eps = 1e-2 .. 1e-10
-      const ptsJac = [], ptsAtA = [];
-      for (let p = 2; p <= 10; p += 0.5) {
+      const relErrAtA = Math.abs(sigmaFromAtA[1] - exactS2) / exactS2;
+      const atACollapsed = sigmaFromAtA[1] === 0;
+      const atAWarn = relErrAtA > 1e-3 || atACollapsed;
+
+      if (is2x2) {
+        formEl.innerHTML = '$$A = \\begin{bmatrix} 1 & 1 \\\\ 0 & \\varepsilon \\end{bmatrix}, \\qquad A^T A = \\begin{bmatrix} 1 & 1 \\\\ 1 & 1 + \\varepsilon^2 \\end{bmatrix}, \\qquad \\sigma_1 \\sigma_2 = |\\det A| = \\varepsilon$$';
+        const prodJac = svd.S[0] * svd.S[1];
+        const prodAtA = sigmaFromAtA[0] * sigmaFromAtA[1];
+        const ratioJac = prodJac / eps;
+        const ratioAtA = prodAtA / eps;
+
+        stage.querySelector('#eig-stats').innerHTML = `
+          <div class="stat-box"><div class="stat-label">Exact σ_min (= ε / σ_max)</div><div class="stat-value">${exactS2.toExponential(6)}</div></div>
+          <div class="stat-box"><div class="stat-label">One-Sided Jacobi σ_min</div><div class="stat-value good">${svd.S[1].toExponential(6)}</div></div>
+          <div class="stat-box"><div class="stat-label">Naive √λ(AᵀA) σ_min</div><div class="stat-value ${atAWarn ? 'warn' : ''}">${atACollapsed ? '0.000e+0 (collapsed!)' : sigmaFromAtA[1].toExponential(6)}</div></div>
+          <div class="stat-box"><div class="stat-label">σ₁·σ₂ / |det A| (Jacobi vs AᵀA)</div><div class="stat-value"><span class="good">${ratioJac.toFixed(6)}</span> / <span class="${atAWarn ? 'warn' : ''}">${ratioAtA.toFixed(6)}</span></div></div>`;
+      } else {
+        formEl.innerHTML = '$$A = \\begin{bmatrix} 1 & 1 \\\\ \\varepsilon & 0 \\\\ 0 & \\varepsilon \\end{bmatrix}, \\qquad A^T A = \\begin{bmatrix} 1 + \\varepsilon^2 & 1 \\\\ 1 & 1 + \\varepsilon^2 \\end{bmatrix}, \\qquad \\sigma_1 = \\sqrt{2+\\varepsilon^2}, \\; \\sigma_2 = \\varepsilon$$';
+        stage.querySelector('#eig-stats').innerHTML = `
+          <div class="stat-box"><div class="stat-label">Exact σ_min (= ε)</div><div class="stat-value">${exactS2.toExponential(6)}</div></div>
+          <div class="stat-box"><div class="stat-label">One-Sided Jacobi σ_min</div><div class="stat-value good">${svd.S[1].toExponential(6)}</div></div>
+          <div class="stat-box"><div class="stat-label">Naive √λ(AᵀA) σ_min</div><div class="stat-value ${atAWarn ? 'warn' : ''}">${atACollapsed ? '0.000e+0 (collapsed!)' : sigmaFromAtA[1].toExponential(6)}</div></div>
+          <div class="stat-box"><div class="stat-label">AᵀA Relative Error</div><div class="stat-value ${atAWarn ? 'warn' : 'good'}">${fmtExp(relErrAtA)}</div></div>`;
+      }
+      renderMathIn(formEl);
+
+      // Sweep eps = 1e-2 .. 1e-14
+      const ptsJac = [];
+      const ptsAtA = [];
+      for (let p = 2; p <= 14; p += 0.25) {
         const e = Math.pow(10, -p);
-        const A = [[1, 1], [e, 0], [0, e]];
+        const A = is2x2 ? [[1, 1], [0, e]] : [[1, 1], [e, 0], [0, e]];
+        const s1Ex = is2x2 ? Math.sqrt(0.5 * ((2 + e * e) + Math.sqrt(4 + Math.pow(e, 4)))) : Math.sqrt(2 + e * e);
+        const s2Ex = is2x2 ? e / s1Ex : e;
         const sj = M.svdJacobi(A).S[1];
         const ata = M.matMul(M.transpose(A), A);
         const sa = Math.sqrt(Math.max(M.qrEigenvalues(ata).eigenvalues[1].re, 0));
-        ptsJac.push([e, Math.max(Math.abs(sj - e) / e, 1e-16)]);
-        ptsAtA.push([e, Math.max(Math.abs(sa - e) / e, 1e-16)]);
+        ptsJac.push([e, Math.max(Math.abs(sj - s2Ex) / s2Ex, 1e-16)]);
+        ptsAtA.push([e, Math.max(Math.abs(sa - s2Ex) / s2Ex, 1e-16)]);
       }
 
-      stage.querySelector('#eig-chart-title').textContent = 'Relative Error in σ_min: One-Sided Jacobi vs AᵀA';
+      const roundCliff = Math.sqrt(M.EPS / 2); // ~1.05e-8 where 1 + eps^2 rounds to 1.0
+      stage.querySelector('#eig-chart-title').textContent = 'Relative Error in σ_min: Jacobi vs. AᵀA';
+      stage.querySelector('#eig-chart-sub').textContent = 'drag ε slider to explore breakdown';
       renderPlot(stage.querySelector('#eig-chart'), {
-        xLabel: 'True σ_min = ε (log)',
-        yLabel: 'Relative error (log)',
+        xLabel: 'Perturbation ε (log)',
+        yLabel: 'Relative error in σ_min (log)',
         logX: true,
         logY: true,
-        yRange: [1e-16, 1e1],
+        yRange: [1e-16, 5e0],
+        vLines: [
+          { x: roundCliff, color: c.c4, label: '1+ε²→1', yOffset: 42, align: 'right' },
+          { x: eps, color: c.c1, label: `ε=${eps.toExponential(0)}`, yOffset: 22, align: eps < roundCliff ? 'right' : 'left' },
+        ],
         series: [
           { points: ptsAtA, color: c.c2, width: 2.2 },
           { points: ptsJac, color: c.c3, width: 2.3 },
         ],
       });
       renderLegend(stage.querySelector('#eig-legend'), [
-        { label: 'Forming AᵀA (fails below 1e-8!)', color: c.c2 },
-        { label: 'numethods.SVD (one-sided Jacobi)', color: c.c3 },
+        { label: 'Forming AᵀA (drifts ~1e-6, collapses at 1+ε²→1)', color: c.c2 },
+        { label: 'numethods.SVD (one-sided Jacobi on A)', color: c.c3 },
       ]);
 
+      const fmt16 = (v) => v.toFixed(16);
+      const roundedToOne = AtA[1][1] === 1.0;
+      const ataStr = `[ ${fmt16(AtA[0][0])}   ${fmt16(AtA[0][1])} ]\n[ ${fmt16(AtA[1][0])}   ${fmt16(AtA[1][1])} ]`;
+      stage.querySelector('#eig-details-title').textContent = is2x2
+        ? 'IEEE-754 Float64 AᵀA & Hand-Checkable |det A| = σ₁σ₂'
+        : 'IEEE-754 Float64 AᵀA & Orthogonal Factors';
+
+      const detCheckHtml = is2x2
+        ? `<div class="table-wrap" style="margin-bottom:10px;">
+            <table class="num-table">
+              <thead><tr><th>Quantity</th><th>Value</th><th>Ratio to |det A|</th></tr></thead>
+              <tbody>
+                <tr><td>|det A| = ε</td><td>${eps.toExponential(6)}</td><td>1.000000000000</td></tr>
+                <tr><td>Jacobi σ₁·σ₂</td><td>${(svd.S[0] * svd.S[1]).toExponential(6)}</td><td>${((svd.S[0] * svd.S[1]) / eps).toFixed(12)}</td></tr>
+                <tr><td>AᵀA σ₁·σ₂</td><td>${(sigmaFromAtA[0] * sigmaFromAtA[1]).toExponential(6)}</td><td>${((sigmaFromAtA[0] * sigmaFromAtA[1]) / eps).toFixed(12)}</td></tr>
+              </tbody>
+            </table>
+          </div>`
+        : '';
+
       stage.querySelector('#eig-details').innerHTML = `
-        <p style="font-size:13.5px; color:var(--ink-secondary); margin-bottom:10px;">
-          Because \\(1 + \\varepsilon^2\\) rounds to \\(1.0\\) in IEEE-754 double precision for \\(\\varepsilon \\le 10^{-8}\\), forming \\(A^TA\\) destroys small singular values completely. <code>numethods.SVD</code> rotates columns of \\(A\\) directly (Hestenes–Jacobi), preserving full precision.
+        <p style="font-size:13.2px; color:var(--ink-secondary); margin-bottom:8px;">
+          In IEEE-754 float64, \\(1 + \\varepsilon^2\\) currently evaluates to <code>${fmt16(1 + eps * eps)}</code> —
+          ${roundedToOne
+            ? '<strong style="color:var(--terracotta);">rounded to exactly 1.0, so all four entries of AᵀA are 1 and rank drops to 1!</strong>'
+            : 'still distinguishable from 1.0, though cancellation already erodes trailing digits.'}
         </p>
-        <div class="stat-label">U (3×2)</div><div class="matrix-display">${fmtMatrix(svd.U)}</div>
-        <div class="stat-label" style="margin-top:8px;">V (2×2)</div><div class="matrix-display">${fmtMatrix(svd.V)}</div>`;
+        <div class="stat-label">Computed float64 AᵀA</div>
+        <div class="matrix-display" style="margin-bottom:10px;">${ataStr}</div>
+        ${detCheckHtml}
+        <div style="display:flex; flex-wrap:wrap; gap:12px;">
+          <div><div class="stat-label">U (${Acur.length}×2)</div><div class="matrix-display">${fmtMatrix(svd.U)}</div></div>
+          <div><div class="stat-label">V (2×2)</div><div class="matrix-display">${fmtMatrix(svd.V)}</div></div>
+        </div>`;
       renderMathIn(stage.querySelector('#eig-details'));
 
-      const pyCode = `import math
+      const pyCode = is2x2
+        ? `import math
 from numethods import Matrix, SVD, QREigenvalues
 
-eps = 1e-9
-A_ill = Matrix([[1, 1], [eps, 0], [0, eps]])
+eps = ${eps.toExponential(2)}
+A = Matrix([[1.0, 1.0], [0.0, eps]])
+
+s_jacobi = SVD(A).singular_values()
+AtA = A.T @ A
+s_ata = [math.sqrt(max(l, 0.0)) for l in QREigenvalues(AtA).eigenvalues()]
+
+s1_exact = math.sqrt(0.5 * ((2.0 + eps**2) + math.sqrt(4.0 + eps**4)))
+s2_exact = eps / s1_exact
+
+print(f"float64 (A^T A)[1,1] = {AtA[1, 1]:.16f}")
+print(f"Exact                : sigma_min = {s2_exact:.6e},  |det A| = {eps:.6e}")
+print(f"One-sided Jacobi SVD : sigma_min = {s_jacobi[1]:.6e},  s1*s2   = {s_jacobi[0]*s_jacobi[1]:.6e}")
+print(f"Via forming A^T A    : sigma_min = {s_ata[1]:.6e},  s1*s2   = {s_ata[0]*s_ata[1]:.6e}")`
+        : `import math
+from numethods import Matrix, SVD, QREigenvalues
+
+eps = ${eps.toExponential(2)}
+A_ill = Matrix([[1.0, 1.0], [eps, 0.0], [0.0, eps]])
 s_jacobi = SVD(A_ill).singular_values()
 AtA = A_ill.T @ A_ill
 lam_small = QREigenvalues(AtA).eigenvalues()[-1]
 
+print(f"float64 (A^T A)[1,1] = {AtA[1, 1]:.16f}")
 print(f"One-sided Jacobi SVD : sigma_min = {s_jacobi[-1]:.6e}")
 print(f"Via forming A^T A    : sigma_min = {math.sqrt(max(lam_small, 0.0)):.6e}")
 print(f"Exact                : sigma_min = {eps:.6e}")`;
@@ -1466,6 +1566,10 @@ print(f"Exact                : sigma_min = {eps:.6e}")`;
       return;
     }
 
+    formEl.innerHTML = '$$(A - \\mu I)y = x, \\qquad R(x) = \\frac{x^T A x}{x^T x}, \\qquad A = U\\Sigma V^T \\;\\text{(Hestenes–Jacobi on } A \\text{ directly, never } A^TA\\text{)}$$';
+    renderMathIn(formEl);
+
+    const svd = M.svdJacobi(spec.A);
     const qr = M.qrEigenvalues(spec.A);
     const pi = M.powerIteration(spec.A, 1e-12, 80);
     const ip = M.inversePowerIteration(spec.A, shift, 1e-12, 80);
@@ -1478,6 +1582,8 @@ print(f"Exact                : sigma_min = {eps:.6e}")`;
       <div class="stat-box"><div class="stat-label">RQI (cubic)</div><div class="stat-value good">${fmt(rqi.eigenvalue, 5)} (${rqi.history.length} it)</div></div>`;
 
     stage.querySelector('#eig-chart-title').textContent = 'Eigenvalue Convergence: Power vs. Shifted Inverse vs. RQI';
+    stage.querySelector('#eig-chart-sub').textContent = 'log₁₀ |λₖ − λₖ₋₁|';
+    stage.querySelector('#eig-details-title').textContent = 'Spectrum & Singular Values';
     renderPlot(stage.querySelector('#eig-chart'), {
       xLabel: 'Iteration k',
       yLabel: '|λₖ − λₖ₋₁| (log)',
@@ -1538,6 +1644,7 @@ print("Singular values (Jacobi SVD):", [round(s, 6) for s in SVD(A).singular_val
     update();
   });
   shiftEl.addEventListener('input', update);
+  epsEl.addEventListener('input', update);
   update();
   renderMathIn(stage);
   return { redraw: update };

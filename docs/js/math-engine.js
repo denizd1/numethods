@@ -1140,7 +1140,8 @@ export function svdJacobi(AIn, tol = 1e-12, maxSweeps = 100) {
   sigScaled = order.map((i) => sigScaled[i]);
   const Wo = order.map((i) => W[i]);
   const Vo = order.map((i) => Vc[i]);
-  const Uo = Wo.map((col, idx) => (sigScaled[idx] > 1e-14 ? col.map((v) => v / sigScaled[idx]) : new Array(rows).fill(0)));
+  const sigTol = pivotTol(1.0, Math.max(rows, k));
+  const Uo = Wo.map((col, idx) => (sigScaled[idx] > sigTol ? col.map((v) => v / sigScaled[idx]) : new Array(rows).fill(0)));
   const U = Array.from({ length: rows }, (_, r) => Array.from({ length: k }, (__, j) => Uo[j][r]));
   const V = Array.from({ length: k }, (_, r) => Array.from({ length: k }, (__, j) => Vo[j][r]));
   const sig = sigScaled.map((s) => s * scale);

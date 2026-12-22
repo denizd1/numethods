@@ -166,7 +166,7 @@ export function renderPlot(canvas, config) {
     ctx.stroke();
   }
 
-  // Vertical reference lines (e.g. optimal h*, kink location)
+  // Vertical reference lines (e.g. optimal h*, kink location, ε threshold)
   for (const vl of vLines) {
     const xv = tx(vl.x);
     if (xv < xMin || xv > xMax) continue;
@@ -180,11 +180,22 @@ export function renderPlot(canvas, config) {
     ctx.lineTo(px, pad.top + ph);
     ctx.stroke();
     if (vl.label) {
-      ctx.fillStyle = vl.color || colors.inkMuted;
       ctx.font = '10.5px "IBM Plex Mono", monospace';
+      const tw = ctx.measureText(vl.label).width;
+      const yOff = vl.yOffset ?? 4;
+      const py = pad.top + yOff;
+      let align = vl.align || 'left';
+      if (align === 'left' && px + 5 + tw > pad.left + pw - 2) align = 'right';
+      if (align === 'right' && px - 5 - tw < pad.left + 2) align = 'left';
+      const lx = align === 'right' ? px - 5 - tw : px + 5;
+      ctx.fillStyle = colors.bg;
+      ctx.globalAlpha = 0.88;
+      ctx.fillRect(lx - 2, py - 1, tw + 4, 13);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = vl.color || colors.inkMuted;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillText(vl.label, Math.min(px + 4, pad.left + pw - 52), pad.top + 4);
+      ctx.fillText(vl.label, lx, py);
     }
     ctx.restore();
   }
