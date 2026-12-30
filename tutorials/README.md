@@ -101,3 +101,12 @@ This package comes with a set of Jupyter notebooks designed as a structured tuto
     - Nonlinear BVPs: Shooting (`ShootingBVP`) vs. tridiagonal finite-difference Newton (`FiniteDifferenceBVP`) on the Bratu combustion problem.
     - 1D derivative-free minimization: `GoldenSection` vs. `BrentMinimize`.
     - Multidimensional unconstrained optimization: `SteepestDescent`, `BFGS`, and modified-Hessian `NewtonOptimize` on the Rosenbrock valley.
+
+11. [Tutorial 11: Advanced & Constrained Optimization](./tutorial11_constrained_optimization.ipynb)
+
+    - Line-search and trust-region solvers: `strong_wolfe_line_search`, `NonlinearCG`, `LBFGS`, `DFP`, `SR1`, and `TrustRegion` (`steihaug`, `dogleg`, `cauchy`).
+    - Derivative-free multidimensional optimization: `NelderMead` and `Powell` on smooth and nonsmooth objectives.
+    - Regularized convex and global optimization: `ProximalGradient` (ISTA vs. FISTA), `ADMM` for sparse LASSO recovery, `SimulatedAnnealing`, and `DifferentialEvolution` on the 2D Rastrigin function.
+    - Box-constrained optimization: `ProjectedGradient` vs. Bertsekas `ProjectedNewton`.
+    - Linear and Quadratic Programming: Two-Phase `SimplexLP` vs. Mehrotra `InteriorPointLP`, and Active-Set `QuadraticProgram` (Nocedal & Wright Example 16.4).
+    - General nonlinear constraints and KKT verification: `PenaltyMethod`, `LogBarrier`, `AugmentedLagrangian`, and `SQP` on circle-equality and disk-constrained Rosenbrock benchmarks.

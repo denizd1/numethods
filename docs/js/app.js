@@ -22,8 +22,8 @@ function renderTutorials(onOpenLab) {
         ${t.topics.map((tp) => `<li>${tp}</li>`).join('')}
       </ul>
       <div class="tut-actions">
-        <a href="${GH_BLOB}/tutorials/${t.file}" target="_blank" rel="noopener noreferrer">Open Notebook ↗</a>
-        <a href="#labs" data-tut-lab="${t.lab}">Try Interactive Lab →</a>
+        <a href="${GH_BLOB}/tutorials/${t.file}" target="_blank" rel="noopener noreferrer">Open Notebook</a>
+        <a href="#labs" data-tut-lab="${t.lab}">Try Interactive Lab</a>
       </div>
     </article>`
   ).join('');
@@ -103,7 +103,7 @@ function initApiReference(onOpenSource) {
           <span class="api-note">${item.note}</span>
           <div class="api-links">
             <button type="button" class="source-modal-trigger" data-src-file="${item.file}" data-src-line="${item.line}">View Source</button>
-            <a href="${GH_BLOB}/numethods/${item.file}#L${item.line}" target="_blank" rel="noopener noreferrer">${item.file}:L${item.line} ↗</a>
+            <a href="${GH_BLOB}/numethods/${item.file}#L${item.line}" target="_blank" rel="noopener noreferrer">${item.file}:L${item.line}</a>
           </div>
         </div>
       </article>`
@@ -163,7 +163,7 @@ function initSourceModal() {
       const numbered = lines
         .map((ln, idx) => {
           const n = idx + 1;
-          const marker = n === line ? '▶' : ' ';
+          const marker = n === line ? '>' : ' ';
           return `${marker}${String(n).padStart(4)} | ${ln}`;
         })
         .join('\n');
@@ -179,17 +179,12 @@ function initSourceModal() {
 
 function initTheme(onThemeChange) {
   const btn = document.getElementById('theme-toggle');
-  const icon = document.getElementById('theme-icon');
   const label = document.getElementById('theme-label');
 
   function apply(theme) {
     document.documentElement.setAttribute('data-theme', theme);
-    if (theme === 'dark') {
-      icon.textContent = '☀';
-      label.textContent = 'Paper';
-    } else {
-      icon.textContent = '☾';
-      label.textContent = 'Slate';
+    if (label) {
+      label.textContent = theme === 'dark' ? 'Paper Theme' : 'Slate Theme';
     }
     onThemeChange();
   }

@@ -45,7 +45,7 @@ export function renderPlot(canvas, config) {
   ctx.scale(dpr, dpr);
 
   const colors = getThemeColors();
-  const pad = { top: 18, right: 20, bottom: 40, left: 58 };
+  const pad = { top: 18, right: 20, bottom: 40, left: 64 };
   const pw = W - pad.left - pad.right;
   const ph = H - pad.top - pad.bottom;
 
@@ -278,7 +278,7 @@ export function renderPlot(canvas, config) {
   }
   if (yLabel) {
     ctx.save();
-    ctx.translate(13, pad.top + ph / 2);
+    ctx.translate(4, pad.top + ph / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
@@ -318,7 +318,7 @@ export function renderContourPlot(canvas, config) {
   ctx.clearRect(0, 0, W, H);
 
   const colors = getThemeColors();
-  const pad = { top: 18, right: 20, bottom: 40, left: 54 };
+  const pad = { top: 18, right: 20, bottom: 40, left: 64 };
   const pw = W - pad.left - pad.right;
   const ph = H - pad.top - pad.bottom;
 
@@ -330,6 +330,11 @@ export function renderContourPlot(canvas, config) {
     paths = [],
     start = null,
     minimum = null,
+    boxBounds = null,
+    circleBound = null,
+    polygon = null,
+    simplices = [],
+    scatterPoints = [],
     xLabel = 'x',
     yLabel = 'y',
     nx = 96,
@@ -412,6 +417,118 @@ export function renderContourPlot(canvas, config) {
     }
     ctx.stroke();
   });
+
+  // Optional feasible box overlay [ [lx, ux], [ly, uy] ]
+  if (boxBounds) {
+    const [[lx, ux], [ly, uy]] = boxBounds;
+    const bx0 = mapX(lx);
+    const bx1 = mapX(ux);
+    const by0 = mapY(uy);
+    const by1 = mapY(ly);
+    ctx.fillStyle = isDark ? 'rgba(10, 14, 22, 0.42)' : 'rgba(120, 128, 140, 0.18)';
+    ctx.beginPath();
+    ctx.rect(pad.left, pad.top, pw, ph);
+    ctx.rect(bx0, by0, bx1 - bx0, by1 - by0);
+    ctx.fill('evenodd');
+    ctx.strokeStyle = colors.ink;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([6, 4]);
+    ctx.strokeRect(bx0, by0, bx1 - bx0, by1 - by0);
+    ctx.setLineDash([]);
+  }
+
+  // Optional circular feasible disk or equality circle overlay
+  if (circleBound) {
+    const { cx = 0, cy = 0, r = 1, mode = 'disk' } = circleBound;
+    const nSeg = 140;
+    if (mode === 'disk') {
+      ctx.fillStyle = isDark ? 'rgba(10, 14, 22, 0.44)' : 'rgba(120, 128, 140, 0.18)';
+      ctx.beginPath();
+      ctx.rect(pad.left, pad.top, pw, ph);
+      for (let i = 0; i <= nSeg; i++) {
+        const th = (2 * Math.PI * i) / nSeg;
+        const px = mapX(cx + r * Math.cos(th));
+        const py = mapY(cy + r * Math.sin(th));
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill('evenodd');
+    }
+    ctx.strokeStyle = colors.ink;
+    ctx.lineWidth = mode === 'circle' ? 2.0 : 1.7;
+    ctx.setLineDash(mode === 'disk' ? [6, 4] : []);
+    ctx.beginPath();
+    for (let i = 0; i <= nSeg; i++) {
+      const th = (2 * Math.PI * i) / nSeg;
+      const px = mapX(cx + r * Math.cos(th));
+      const py = mapY(cy + r * Math.sin(th));
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Optional convex feasible polygon overlay (for 2D LP / QP)
+  if (polygon && polygon.length >= 3) {
+    ctx.fillStyle = isDark ? 'rgba(10, 14, 22, 0.44)' : 'rgba(120, 128, 140, 0.18)';
+    ctx.beginPath();
+    ctx.rect(pad.left, pad.top, pw, ph);
+    polygon.forEach((pt, idx) => {
+      const px = mapX(pt[0]);
+      const py = mapY(pt[1]);
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    ctx.fill('evenodd');
+
+    ctx.fillStyle = isDark ? 'rgba(46, 160, 108, 0.10)' : 'rgba(29, 111, 66, 0.08)';
+    ctx.beginPath();
+    polygon.forEach((pt, idx) => {
+      const px = mapX(pt[0]);
+      const py = mapY(pt[1]);
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = colors.ink;
+    ctx.lineWidth = 1.7;
+    ctx.stroke();
+  }
+
+  // Optional Nelder-Mead simplex triangles
+  if (simplices && simplices.length) {
+    const stride = Math.max(1, Math.floor(simplices.length / 18));
+    simplices.forEach((tri, idx) => {
+      if (idx % stride !== 0 && idx !== simplices.length - 1) return;
+      const frac = idx / Math.max(simplices.length - 1, 1);
+      ctx.strokeStyle = isDark
+        ? `rgba(230, 159, 64, ${(0.25 + 0.65 * frac).toFixed(2)})`
+        : `rgba(181, 83, 18, ${(0.22 + 0.68 * frac).toFixed(2)})`;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(mapX(tri[0][0]), mapY(tri[0][1]));
+      ctx.lineTo(mapX(tri[1][0]), mapY(tri[1][1]));
+      ctx.lineTo(mapX(tri[2][0]), mapY(tri[2][1]));
+      ctx.closePath();
+      ctx.stroke();
+    });
+  }
+
+  // Optional scatter clouds (e.g. DE population)
+  for (const sc of scatterPoints) {
+    ctx.fillStyle = sc.color || colors.c4;
+    const rad = sc.radius || 2.8;
+    for (const pt of sc.points || []) {
+      ctx.beginPath();
+      ctx.arc(mapX(pt[0]), mapY(pt[1]), rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
   // Overlaid optimization trajectories
   for (const path of paths) {
@@ -500,7 +617,7 @@ export function renderContourPlot(canvas, config) {
   }
   if (yLabel) {
     ctx.save();
-    ctx.translate(13, pad.top + ph / 2);
+    ctx.translate(4, pad.top + ph / 2);
     ctx.rotate(-Math.PI / 2);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';

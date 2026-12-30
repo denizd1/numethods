@@ -97,9 +97,18 @@ intermediate matrices for `.trace()` (off by default because it costs O(n³) ext
 ### Numerical Optimization
 
 - **1D derivative-free minimization**: `GoldenSection`, `BrentMinimize`
-- **Steepest Descent** (Armijo backtracking line search + Barzilai–Borwein step heuristic): `SteepestDescent`
-- **BFGS quasi-Newton** (scaled inverse-Hessian rank-2 updates, analytical or FD gradient): `BFGS`
-- **Modified Newton Optimization** (Cholesky Hessian shift for non-convex regions + Armijo line search): `NewtonOptimize`
+- **Line-search smooth solvers**: `strong_wolfe_line_search`, `SteepestDescent`, `NonlinearCG` (Polak-Ribiere+, Fletcher-Reeves, Hestenes-Stiefel), `BFGS`, `LBFGS` (two-loop recursion), `DFP`, `NewtonOptimize`
+- **Trust-region methods**: `TrustRegion` (`"steihaug"`, `"dogleg"`, `"cauchy"`), `SR1` (symmetric rank-1 trust-region)
+- **Derivative-free multidimensional**: `NelderMead`, `Powell`
+- **Nonsmooth & regularized convex**: `soft_threshold`, `ProximalGradient` (ISTA & FISTA with adaptive restart), `ADMM` (LASSO & box-constrained least squares)
+- **Global / stochastic optimization**: `SimulatedAnnealing`, `DifferentialEvolution`
+
+### Constrained Optimization
+
+- **Box-constrained (`l <= x <= u`)**: `ProjectedGradient`, `ProjectedNewton` (Bertsekas active-set)
+- **Linear Programming (LP)**: `SimplexLP` (Two-Phase Simplex with Bland's anti-cycling rule), `InteriorPointLP` (Mehrotra predictor-corrector primal-dual)
+- **Quadratic Programming (QP)**: `QuadraticProgram` (direct KKT system for equality-only, Primal Active-Set with automatic Phase-I feasibility for inequalities)
+- **General Nonlinear Constrained (`c_eq(x) = 0, c_ineq(x) >= 0`)**: `PenaltyMethod` (Quadratic Penalty), `LogBarrier` (Logarithmic Barrier), `AugmentedLagrangian` (Powell-Hestenes-Rockafellar smooth C1 ALM), `SQP` (Sequential Quadratic Programming with Powell-damped BFGS and exact l1 merit line search)
 
 ### Quadrature (Numerical Integration)
 

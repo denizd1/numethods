@@ -232,6 +232,94 @@ for name, solver in [
 ]:
     x_opt, f_opt = solver.solve()
     print(f"  {name:<16}: x* = [{x_opt[0]:.6f}, {x_opt[1]:.6f}], f = {f_opt:.2e} ({len(solver.history)-1} iters)")`,
+
+  opt_adv: `import math
+from numethods import (
+    Matrix, Vector, LBFGS, NonlinearCG, TrustRegion, SR1,
+    NelderMead, Powell, soft_threshold, ProximalGradient, ADMM,
+    DifferentialEvolution, SimulatedAnnealing,
+)
+
+rosen = lambda v: (1.0 - v[0])**2 + 100.0 * (v[1] - v[0]**2)**2
+rgrad = lambda v: [-2.0 * (1.0 - v[0]) - 400.0 * v[0] * (v[1] - v[0]**2), 200.0 * (v[1] - v[0]**2)]
+rhess = lambda v: [[2.0 - 400.0 * v[1] + 1200.0 * v[0]**2, -400.0 * v[0]], [-400.0 * v[0], 200.0]]
+
+print("=== 1. Rosenbrock: Line-Search, Trust-Region & Derivative-Free ===")
+for name, solver in [
+    ("L-BFGS (m=7)",            LBFGS(rosen, [-1.2, 1.0], grad=rgrad, tol=1e-9)),
+    ("NonlinearCG (PR+)",       NonlinearCG(rosen, [-1.2, 1.0], grad=rgrad, tol=1e-8)),
+    ("TrustRegion (Steihaug)",  TrustRegion(rosen, [-1.2, 1.0], grad=rgrad, hess=rhess, subproblem="steihaug")),
+    ("TrustRegion (Dogleg)",    TrustRegion(rosen, [-1.2, 1.0], grad=rgrad, hess=rhess, subproblem="dogleg")),
+    ("SR1 Trust-Region",        SR1(rosen, [-1.2, 1.0], grad=rgrad, tol=1e-8)),
+    ("NelderMead",              NelderMead(rosen, [-1.2, 1.0], tol=1e-8)),
+    ("Powell",                  Powell(rosen, [-1.2, 1.0], tol=1e-8)),
+]:
+    xs, fs = solver.solve()
+    print(f"  {name:<24}: x* = [{xs[0]:.5f}, {xs[1]:.5f}], f = {fs:.2e} ({len(solver.history)} steps)")
+
+print("\\n=== 2. Sparse LASSO Recovery: ISTA vs FISTA vs ADMM ===")
+A = Matrix([[1.0, 0.2, 0.0, -0.1], [0.0, 1.1, 0.1, 0.2], [0.3, 0.0, 1.2, -0.2], [-0.2, 0.1, 0.0, 1.0]])
+b = A @ Vector([2.0, 0.0, -1.5, 0.0])
+lam = 0.25
+f_ls = lambda v: 0.5 * sum(r*r for r in (A @ Vector(v) - b).data)
+g_ls = lambda v: (A.T @ (A @ Vector(v) - b)).data
+g_l1 = lambda v: lam * sum(abs(vi) for vi in v)
+ista  = ProximalGradient(f_ls, g_ls, lambda v, t: soft_threshold(v, lam*t), [0.0]*4, accelerated=False, g=g_l1)
+fista = ProximalGradient(f_ls, g_ls, lambda v, t: soft_threshold(v, lam*t), [0.0]*4, accelerated=True,  g=g_l1)
+admm  = ADMM(A, b, l1_reg=lam, rho=1.5)
+for name, s in [("ISTA", ista), ("FISTA", fista), ("ADMM", admm)]:
+    xs, fs = s.solve()
+    print(f"  {name:<6} ({len(s.history):3d} iters): x = {[round(v, 4) for v in xs.data]}, F = {fs:.6f}")
+
+print("\\n=== 3. Global Search on 2D Rastrigin ===")
+rast = lambda v: 20.0 + sum(x*x - 10.0 * math.cos(2.0 * math.pi * x) for x in v)
+x_de, f_de = DifferentialEvolution(rast, [(-5.12, 5.12), (-5.12, 5.12)], pop_size=30, max_iter=300, seed=7).solve()
+print(f"  DifferentialEvolution: x* = {[round(v, 6) for v in x_de.data]}, f = {f_de:.3e}")`,
+
+  constrained: `from numethods import (
+    ProjectedGradient, ProjectedNewton,
+    SimplexLP, InteriorPointLP, QuadraticProgram,
+    PenaltyMethod, LogBarrier, AugmentedLagrangian, SQP,
+)
+
+rosen = lambda v: (1.0 - v[0])**2 + 100.0 * (v[1] - v[0]**2)**2
+rgrad = lambda v: [-2.0 * (1.0 - v[0]) - 400.0 * v[0] * (v[1] - v[0]**2), 200.0 * (v[1] - v[0]**2)]
+
+print("=== 1. Box-Constrained Rosenbrock (x <= 0.8, y <= 0.8) ===")
+bounds = [(-1.5, 0.8), (-0.5, 0.8)]
+pg = ProjectedGradient(rosen, [-0.5, 0.5], bounds, grad=rgrad, tol=1e-7)
+pn = ProjectedNewton(rosen, [-0.5, 0.5], bounds, grad=rgrad, tol=1e-9)
+x_pg, _ = pg.solve()
+x_pn, _ = pn.solve()
+print(f"  ProjectedGradient ({len(pg.history):3d} it): {[round(v, 6) for v in x_pg.data]}")
+print(f"  ProjectedNewton   ({len(pn.history):3d} it): {[round(v, 6) for v in x_pn.data]}")
+
+print("\\n=== 2. Linear Programming: Two-Phase Simplex vs Mehrotra Interior-Point ===")
+c_lp, Aub, bub = [-3.0, -2.0], [[1.0, 1.0], [2.0, 1.0], [1.0, -4.0]], [4.0, 5.0, -2.0]
+xs, fs = SimplexLP(c_lp, A_ub=Aub, b_ub=bub).solve()
+xi, fi = InteriorPointLP(c_lp, A_ub=Aub, b_ub=bub).solve()
+print(f"  SimplexLP       : x* = {[round(v, 6) for v in xs.data]}, f = {fs:.6f}")
+print(f"  InteriorPointLP : x* = {[round(v, 6) for v in xi.data]}, f = {fi:.6f}")
+
+print("\\n=== 3. Active-Set Quadratic Program (Nocedal & Wright Example 16.4) ===")
+qp = QuadraticProgram(
+    [[2.0, 0.0], [0.0, 2.0]], [-2.0, -5.0],
+    A_ub=[[-1.0, 2.0], [1.0, 2.0], [1.0, -2.0], [-1.0, 0.0], [0.0, -1.0]],
+    b_ub=[2.0, 6.0, 2.0, 0.0, 0.0],
+)
+x_qp, f_qp = qp.solve()
+print(f"  Active-Set QP   : x* = {[round(v, 6) for v in x_qp.data]}, mu = {[round(m, 4) for m in qp.multipliers_ub.data]}")
+
+print("\\n=== 4. Disk-Constrained Rosenbrock (1 - x^2 - y^2 >= 0) ===")
+c_disk = [lambda v: 1.0 - v[0]**2 - v[1]**2]
+for name, solver in [
+    ("PenaltyMethod",       PenaltyMethod(rosen, [0.0, 0.0], ineq_constraints=c_disk, grad=rgrad, tol=1e-5)),
+    ("LogBarrier",          LogBarrier(rosen, [0.0, 0.0], ineq_constraints=c_disk, grad=rgrad, tol=1e-7)),
+    ("AugmentedLagrangian", AugmentedLagrangian(rosen, [0.0, 0.0], ineq_constraints=c_disk, grad=rgrad, tol=1e-8)),
+    ("SQP",                 SQP(rosen, [0.5, 0.5], ineq_constraints=c_disk, grad=rgrad, tol=1e-8)),
+]:
+    xv, fv = solver.solve()
+    print(f"  {name:<20}: x* = [{xv[0]:.6f}, {xv[1]:.6f}], f = {fv:.6f} ({len(solver.history)} outer/steps)")`,
 };
 
 const sourceCache = new Map();

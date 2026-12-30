@@ -344,6 +344,83 @@ def demo_v03_methods():
     print("Rosenbrock BFGS:", x_bf, "| NewtonOptimize:", x_nw, "| SteepestDescent:", x_sd)
 
 
+def demo_v04_optimization():
+    from numethods import (
+        NonlinearCG,
+        LBFGS,
+        TrustRegion,
+        NelderMead,
+        soft_threshold,
+        ProximalGradient,
+        ADMM,
+        DifferentialEvolution,
+        ProjectedNewton,
+        SimplexLP,
+        InteriorPointLP,
+        QuadraticProgram,
+        AugmentedLagrangian,
+        SQP,
+    )
+
+    print("\n=== Advanced Unconstrained & Nonsmooth Optimization (v0.4.0) ===")
+    rosen = lambda v: (1.0 - v[0]) ** 2 + 100.0 * (v[1] - v[0] ** 2) ** 2
+    rgrad = lambda v: [
+        -2.0 * (1.0 - v[0]) - 400.0 * v[0] * (v[1] - v[0] ** 2),
+        200.0 * (v[1] - v[0] ** 2),
+    ]
+    rhess = lambda v: [
+        [2.0 - 400.0 * v[1] + 1200.0 * v[0] ** 2, -400.0 * v[0]],
+        [-400.0 * v[0], 200.0],
+    ]
+    x_cg, _ = NonlinearCG(rosen, [-1.2, 1.0], grad=rgrad, tol=1e-7).solve()
+    x_lb, _ = LBFGS(rosen, [-1.2, 1.0], grad=rgrad, tol=1e-8).solve()
+    x_tr, _ = TrustRegion(rosen, [-1.2, 1.0], grad=rgrad, hess=rhess, subproblem="steihaug").solve()
+    x_nm, _ = NelderMead(rosen, [-1.2, 1.0], tol=1e-7).solve()
+    print("Rosenbrock: NonlinearCG=", x_cg, "| LBFGS=", x_lb, "| TrustRegion=", x_tr, "| NelderMead=", x_nm)
+
+    # Sparse LASSO recovery: FISTA vs ADMM
+    A = Matrix([[1.0, 0.2, 0.0, -0.1], [0.0, 1.1, 0.1, 0.2], [0.3, 0.0, 1.2, -0.2], [-0.2, 0.1, 0.0, 1.0]])
+    b = A @ Vector([2.0, 0.0, -1.5, 0.0])
+    lam = 0.25
+    f_ls = lambda v: 0.5 * sum(r * r for r in (A @ Vector(v) - b).data)
+    g_ls = lambda v: (A.T @ (A @ Vector(v) - b)).data
+    x_fista, _ = ProximalGradient(f_ls, g_ls, lambda v, t: soft_threshold(v, lam * t), [0.0] * 4, accelerated=True).solve()
+    x_admm, _ = ADMM(A, b, l1_reg=lam, rho=1.5).solve()
+    print("LASSO: FISTA=", x_fista, "| ADMM=", x_admm)
+
+    # Multimodal 2D Rastrigin global optimization
+    rastrigin = lambda v: 20.0 + sum(x * x - 10.0 * math.cos(2.0 * math.pi * x) for x in v)
+    x_de, f_de = DifferentialEvolution(rastrigin, [(-5.12, 5.12), (-5.12, 5.12)], pop_size=30, max_iter=300, seed=7).solve()
+    print(f"Rastrigin DE: x={x_de}, f={f_de:.3e}")
+
+    print("\n=== Constrained Optimization: Box, LP, QP, ALM, SQP (v0.4.0) ===")
+    x_box, f_box = ProjectedNewton(rosen, [-0.5, 0.5], [(-1.5, 0.8), (-0.5, 0.8)], grad=rgrad).solve()
+    print(f"Box Rosenbrock (ProjectedNewton): x={x_box}, f={f_box:.6f}")
+
+    # Linear Program: SimplexLP vs InteriorPointLP
+    c_lp = [-3.0, -2.0]
+    A_ub = [[1.0, 1.0], [2.0, 1.0]]
+    b_ub = [4.0, 5.0]
+    x_s, f_s = SimplexLP(c_lp, A_ub=A_ub, b_ub=b_ub).solve()
+    x_ip, f_ip = InteriorPointLP(c_lp, A_ub=A_ub, b_ub=b_ub).solve()
+    print(f"LP: Simplex={x_s} (f={f_s:.6f}) | InteriorPoint={x_ip} (f={f_ip:.6f})")
+
+    # Quadratic Program (Nocedal & Wright Example 16.4)
+    qp = QuadraticProgram(
+        [[2.0, 0.0], [0.0, 2.0]], [-2.0, -5.0],
+        A_ub=[[-1.0, 2.0], [1.0, 2.0], [1.0, -2.0], [-1.0, 0.0], [0.0, -1.0]],
+        b_ub=[2.0, 6.0, 2.0, 0.0, 0.0],
+    )
+    x_qp, f_qp = qp.solve()
+    print(f"Active-Set QP (NW Ex 16.4): x={x_qp}, f={f_qp:.6f}")
+
+    # Disk-constrained Rosenbrock: ALM vs SQP
+    c_disk = [lambda v: 1.0 - v[0] ** 2 - v[1] ** 2]
+    x_alm, f_alm = AugmentedLagrangian(rosen, [0.0, 0.0], ineq_constraints=c_disk, grad=rgrad, tol=1e-7).solve()
+    x_sqp, f_sqp = SQP(rosen, [0.5, 0.5], ineq_constraints=c_disk, grad=rgrad, tol=1e-7).solve()
+    print(f"Disk Rosenbrock: ALM={x_alm} (f={f_alm:.6f}) | SQP={x_sqp} (f={f_sqp:.6f})")
+
+
 if __name__ == "__main__":
     demo_qr()
     demo_eigen()
@@ -355,3 +432,5 @@ if __name__ == "__main__":
     demo_differentiation()
     demo_fitting()
     demo_v03_methods()
+    demo_v04_optimization()
+

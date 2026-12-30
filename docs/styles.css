@@ -1,5 +1,5 @@
 /* ==========================================================================
-   numethods — Scientific Monograph & Interactive Numerical Laboratory
+   numethods - Scientific Monograph & Interactive Numerical Laboratory
    Pure Vanilla CSS Design System (Paper Light + Slate Dark)
    ========================================================================== */
 
@@ -730,8 +730,8 @@ code, pre, kbd, .mono {
 
 /* ---------- Interactive Labs ---------- */
 .lab-nav {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 20px;
   padding: 6px;
@@ -741,6 +741,7 @@ code, pre, kbd, .mono {
 }
 
 .lab-tab {
+  flex: 1 1 172px;
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
@@ -1441,7 +1442,7 @@ input[type='range'] {
 }
 
 .tut-topics li::before {
-  content: '—';
+  content: '-';
   position: absolute;
   left: 0;
   color: var(--ink-muted);

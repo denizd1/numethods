@@ -1,7 +1,7 @@
 /**
- * Complete verified catalog of numethods v0.3.0:
- * - All 78 public classes, functions, and exceptions in numethods.__all__
- * - All 10 Jupyter tutorials in tutorials/
+ * Complete verified catalog of numethods v0.4.0:
+ * - All 100 public classes, functions, and exceptions in numethods.__all__
+ * - All 11 Jupyter tutorials in tutorials/
  * - Real academic textbooks & seminal numerical analysis literature
  */
 
@@ -20,6 +20,7 @@ export const PACKAGE_FILES = [
   'ode.py',
   'bvp.py',
   'optimization.py',
+  'constrained.py',
   'quadrature.py',
   'differentiation.py',
   'fitting.py',
@@ -330,36 +331,170 @@ export const API_CATALOG = [
     note: 'O(h²) · damped tridiagonal Newton',
   },
 
-  // optimization.py (5)
+  // optimization.py (18)
   {
-    name: 'GoldenSection', mod: 'optimization', file: 'optimization.py', line: 27,
+    name: 'GoldenSection', mod: 'optimization', file: 'optimization.py', line: 37,
     sig: 'GoldenSection(f, a, b, tol=1e-10, max_iter=500)',
     desc: 'Derivative-free 1D unimodal minimization reusing one interior function evaluation per iteration with golden-ratio bracket shrinkage φ ≈ 0.618.',
     note: '1 eval/step · guaranteed linear',
   },
   {
-    name: 'BrentMinimize', mod: 'optimization', file: 'optimization.py', line: 98,
+    name: 'BrentMinimize', mod: 'optimization', file: 'optimization.py', line: 108,
     sig: 'BrentMinimize(f, a, b, tol=1e-10, max_iter=500)',
-    desc: 'Brent’s derivative-free 1D minimizer combining successive parabolic interpolation with golden-section safeguards for superlinear convergence.',
+    desc: 'Brent\'s derivative-free 1D minimizer combining successive parabolic interpolation with golden-section safeguards for superlinear convergence.',
     note: 'Brent (1973) · superlinear 1D',
   },
   {
-    name: 'SteepestDescent', mod: 'optimization', file: 'optimization.py', line: 373,
+    name: 'strong_wolfe_line_search', mod: 'optimization', file: 'optimization.py', line: 361,
+    sig: 'strong_wolfe_line_search(f, grad, x, fx, g, p, alpha0=1.0, c1=1e-4, c2=0.9)',
+    desc: 'Nocedal & Wright Algorithm 3.5-3.6 bracket-and-zoom line search enforcing both Armijo decrease and strong curvature conditions to guarantee positive-definite quasi-Newton updates.',
+    note: 'Alg. 3.5-3.6 · curvature safe',
+  },
+  {
+    name: 'SteepestDescent', mod: 'optimization', file: 'optimization.py', line: 540,
     sig: 'SteepestDescent(f, x0, grad=None, tol=1e-8, max_iter=5000)',
-    desc: 'Unconstrained gradient descent in ℝⁿ with Armijo backtracking line search, Barzilai–Borwein initial step heuristic, and automatic central-FD gradients when grad is omitted.',
+    desc: 'Unconstrained gradient descent in R^n with Armijo backtracking line search, Barzilai-Borwein initial step heuristic, and automatic central-FD gradients when grad is omitted.',
     note: 'Armijo + BB step · .trace()',
   },
   {
-    name: 'BFGS', mod: 'optimization', file: 'optimization.py', line: 424,
-    sig: 'BFGS(f, x0, grad=None, tol=1e-8, max_iter=1000)',
-    desc: 'Quasi-Newton BFGS minimizer maintaining a positive-definite inverse Hessian approximation H_k with scaled initialization, Armijo line search, and curvature safeguards.',
-    note: 'Superlinear · O(n²) updates',
+    name: 'NonlinearCG', mod: 'optimization', file: 'optimization.py', line: 590,
+    sig: 'NonlinearCG(f, x0, grad=None, beta_method="pr+", tol=1e-8, max_iter=2000)',
+    desc: 'Large-scale O(n)-memory nonlinear conjugate gradient supporting Polak-Ribiere+ (pr+), Fletcher-Reeves (fr), and Hestenes-Stiefel (hs) with Strong Wolfe line search and automatic descent restarts.',
+    note: 'O(n) memory · PR+/FR/HS',
   },
   {
-    name: 'NewtonOptimize', mod: 'optimization', file: 'optimization.py', line: 492,
+    name: 'BFGS', mod: 'optimization', file: 'optimization.py', line: 691,
+    sig: 'BFGS(f, x0, grad=None, tol=1e-8, max_iter=1000)',
+    desc: 'Quasi-Newton BFGS minimizer maintaining a positive-definite inverse Hessian approximation H_k with scaled initialization, Strong Wolfe line search, and curvature safeguards.',
+    note: 'Superlinear · Strong Wolfe',
+  },
+  {
+    name: 'LBFGS', mod: 'optimization', file: 'optimization.py', line: 760,
+    sig: 'LBFGS(f, x0, grad=None, m=10, tol=1e-8, max_iter=1000)',
+    desc: 'Limited-memory BFGS using Nocedal\'s O(mn) two-loop recursion over the m most recent (s_k, y_k) curvature pairs with Strong Wolfe line search.',
+    note: 'O(mn) memory · Alg. 7.4',
+  },
+  {
+    name: 'DFP', mod: 'optimization', file: 'optimization.py', line: 859,
+    sig: 'DFP(f, x0, grad=None, tol=1e-8, max_iter=1000)',
+    desc: 'Davidon-Fletcher-Powell dual rank-2 quasi-Newton minimizer paired with Strong Wolfe line search for side-by-side comparison against BFGS.',
+    note: 'Dual of BFGS · rank-2',
+  },
+  {
+    name: 'NewtonOptimize', mod: 'optimization', file: 'optimization.py', line: 924,
     sig: 'NewtonOptimize(f, x0, grad=None, hess=None, tol=1e-10, max_iter=200)',
-    desc: 'Damped Newton minimizer using exact or finite-difference Hessian with modified Cholesky diagonal shifting (H + τI) to guarantee descent even in non-convex regions.',
+    desc: 'Damped Newton minimizer using exact or finite-difference Hessian with modified Cholesky diagonal shifting (H + tau*I) to guarantee descent even in non-convex regions.',
     note: 'Quadratic · modified Cholesky',
+  },
+  {
+    name: 'TrustRegion', mod: 'optimization', file: 'optimization.py', line: 1082,
+    sig: 'TrustRegion(f, x0, grad=None, hess=None, subproblem="steihaug", delta0=1.0, ...)',
+    desc: 'Trust-region Newton solver (Alg. 4.1) adapting radius delta_k via actual-to-predicted reduction rho_k. Supports Steihaug-Toint truncated CG (indefinite Hessians), Powell Dogleg, and Cauchy point.',
+    note: 'Steihaug / Dogleg / Cauchy',
+  },
+  {
+    name: 'SR1', mod: 'optimization', file: 'optimization.py', line: 1207,
+    sig: 'SR1(f, x0, grad=None, delta0=1.0, r=1e-8, tol=1e-8, max_iter=500)',
+    desc: 'Symmetric Rank-1 quasi-Newton trust-region solver (Alg. 6.2) allowing indefinite Hessian models B_k to capture negative curvature with denominator safeguard and Steihaug subproblem solves.',
+    note: 'Indefinite Hessian · Alg. 6.2',
+  },
+  {
+    name: 'NelderMead', mod: 'optimization', file: 'optimization.py', line: 1327,
+    sig: 'NelderMead(f, x0, tol=1e-8, max_iter=2000)',
+    desc: 'Derivative-free simplex minimizer (Lagarias et al., 1998) applying reflection, expansion, outside/inside contraction, and shrink moves. Works on nonsmooth objectives.',
+    note: 'Derivative-free · nonsmooth OK',
+  },
+  {
+    name: 'Powell', mod: 'optimization', file: 'optimization.py', line: 1481,
+    sig: 'Powell(f, x0, tol=1e-8, max_iter=500)',
+    desc: 'Powell\'s derivative-free conjugate-direction minimizer pairing exact 1D BrentMinimize line searches with Powell\'s linear-independence direction-replacement safeguard.',
+    note: 'Derivative-free · conjugate dirs',
+  },
+  {
+    name: 'soft_threshold', mod: 'optimization', file: 'optimization.py', line: 1586,
+    sig: 'soft_threshold(x: Sequence[float], lam: float) -> Vector',
+    desc: 'Elementwise shrinkage operator sign(x_i) * max(|x_i| - lam, 0), the exact proximal operator of the nonsmooth L1 norm lam * ||x||_1.',
+    note: 'Proximal operator of L1 norm',
+  },
+  {
+    name: 'ProximalGradient', mod: 'optimization', file: 'optimization.py', line: 1602,
+    sig: 'ProximalGradient(f, grad, prox, x0, step=None, accelerated=True, g=None, ...)',
+    desc: 'Composite convex minimizer for f(x) + g(x) supporting both ISTA (accelerated=False, O(1/k)) and Beck & Teboulle FISTA (accelerated=True, O(1/k^2)) with O\'Donoghue-Candes adaptive restart and backtracking.',
+    note: 'ISTA O(1/k) & FISTA O(1/k^2)',
+  },
+  {
+    name: 'ADMM', mod: 'optimization', file: 'optimization.py', line: 1731,
+    sig: 'ADMM(A, b, l1_reg=0.1, rho=1.0, bounds=None, tol_abs=1e-8, tol_rel=1e-6, ...)',
+    desc: 'Alternating Direction Method of Multipliers (Boyd et al., 2011) for LASSO and box-constrained regularized least squares. Factorizes (A^T A + rho I) once via Cholesky and tracks primal/dual residuals.',
+    note: 'Single Cholesky · LASSO + box',
+  },
+  {
+    name: 'SimulatedAnnealing', mod: 'optimization', file: 'optimization.py', line: 1866,
+    sig: 'SimulatedAnnealing(f, bounds, x0=None, temp0=10.0, cooling=0.995, ..., seed=42)',
+    desc: 'Deterministic-seed Metropolis-Hastings global minimizer inside box bounds with geometric cooling, reflecting boundaries, and adaptive temperature-scaled Gaussian proposals.',
+    note: 'Global search · reproducible seed',
+  },
+  {
+    name: 'DifferentialEvolution', mod: 'optimization', file: 'optimization.py', line: 1953,
+    sig: 'DifferentialEvolution(f, bounds, pop_size=None, F=0.7, CR=0.8, tol=1e-7, ..., seed=42)',
+    desc: 'Storn & Price (1997) DE/rand/1/bin evolutionary global minimizer inside box bounds. Reliably escapes multimodal local minima such as 2D Rastrigin.',
+    note: 'Global population search · DE',
+  },
+
+  // constrained.py (9)
+  {
+    name: 'ProjectedGradient', mod: 'constrained', file: 'constrained.py', line: 116,
+    sig: 'ProjectedGradient(f, x0, bounds, grad=None, tol=1e-8, max_iter=3000)',
+    desc: 'Box-constrained minimizer (l <= x <= u) using Armijo backtracking along the projected-gradient arc Pi_[l,u](x - alpha*grad) with Barzilai-Borwein scaling.',
+    note: 'Box constraints · projected arc',
+  },
+  {
+    name: 'ProjectedNewton', mod: 'constrained', file: 'constrained.py', line: 236,
+    sig: 'ProjectedNewton(f, x0, bounds, grad=None, hess=None, tol=1e-9, max_iter=300)',
+    desc: 'Bertsekas (1982) two-metric active-set projected Newton solver separating binding bounds from free variables and applying modified-Cholesky Newton steps on the free subspace.',
+    note: 'Bertsekas active-set · quadratic',
+  },
+  {
+    name: 'SimplexLP', mod: 'constrained', file: 'constrained.py', line: 432,
+    sig: 'SimplexLP(c, A_ub=None, b_ub=None, A_eq=None, b_eq=None, bounds=None, ...)',
+    desc: 'Two-Phase Simplex linear programming solver supporting mixed inequalities, equalities, arbitrary variable bounds, Bland\'s anti-cycling rule, dual extraction, and infeasibility/unboundedness detection.',
+    note: 'Two-Phase Simplex · Bland rule',
+  },
+  {
+    name: 'InteriorPointLP', mod: 'constrained', file: 'constrained.py', line: 759,
+    sig: 'InteriorPointLP(c, A_eq=None, b_eq=None, A_ub=None, b_ub=None, tol=1e-10, ...)',
+    desc: 'Mehrotra predictor-corrector primal-dual interior-point LP solver (Alg. 14.3) following the central path via regularized Cholesky normal equations (A D^2 A^T) dy = rhs.',
+    note: 'Mehrotra IPM · Alg. 14.3',
+  },
+  {
+    name: 'QuadraticProgram', mod: 'constrained', file: 'constrained.py', line: 986,
+    sig: 'QuadraticProgram(Q, c, A_eq=None, b_eq=None, A_ub=None, b_ub=None, x0=None, ...)',
+    desc: 'Convex QP solver for 0.5 x^T Q x + c^T x: solves equality-only QPs via direct KKT LU factorization and inequality QPs via Primal Active-Set (Alg. 16.3) with automatic Phase-I SimplexLP feasibility start.',
+    note: 'Direct KKT & Active-Set QP',
+  },
+  {
+    name: 'PenaltyMethod', mod: 'constrained', file: 'constrained.py', line: 1249,
+    sig: 'PenaltyMethod(f, x0, eq_constraints=None, ineq_constraints=None, grad=None, ...)',
+    desc: 'Quadratic exterior penalty method (Alg. 17.1) driving mu -> inf with inner BFGS solves. Tracks outer penalty, violation, and inner work to illustrate classical ill-conditioning.',
+    note: 'Alg. 17.1 · exterior penalty',
+  },
+  {
+    name: 'LogBarrier', mod: 'constrained', file: 'constrained.py', line: 1353,
+    sig: 'LogBarrier(f, x0, ineq_constraints, grad=None, mu0=1.0, mu_factor=0.1, ...)',
+    desc: 'Logarithmic barrier interior-point solver following the central path B(x; mu) = f(x) - mu sum ln(c_j(x)) as mu -> 0 from a strictly feasible interior start, recovering dual multipliers mu / c_j(x).',
+    note: 'Strict interior · central path',
+  },
+  {
+    name: 'AugmentedLagrangian', mod: 'constrained', file: 'constrained.py', line: 1470,
+    sig: 'AugmentedLagrangian(f, x0, eq_constraints=None, ineq_constraints=None, grad=None, ...)',
+    desc: 'Powell-Hestenes-Rockafellar smooth C1 Augmented Lagrangian solver (Alg. 17.4) with dual multiplier updates, shifted primal-complementarity residual checks, and geometric inner tolerance tightening.',
+    note: 'PHR ALM · moderate mu · KKT',
+  },
+  {
+    name: 'SQP', mod: 'constrained', file: 'constrained.py', line: 1629,
+    sig: 'SQP(f, x0, eq_constraints=None, ineq_constraints=None, grad=None, tol=1e-8, ...)',
+    desc: 'Sequential Quadratic Programming solver (Ch. 18) combining QuadraticProgram subproblems, Powell-damped BFGS Lagrangian Hessian updates, and Armijo backtracking on the exact l1 merit function.',
+    note: 'Ch. 18 · superlinear NLP + KKT',
   },
 
   // quadrature.py (6)
@@ -612,6 +747,15 @@ export const TUTORIALS = [
     topics: ['LinearBVP (O(h²) Dirichlet/Neumann), ShootingBVP & FiniteDifferenceBVP', 'GoldenSection vs. BrentMinimize in 1D', 'SteepestDescent, BFGS & Modified-Cholesky NewtonOptimize on Rosenbrock'],
     lab: 'bvp',
   },
+  {
+    num: '11',
+    title: 'Advanced & Constrained Optimization',
+    file: 'tutorial11_constrained_optimization.ipynb',
+    mod: 'optimization & constrained',
+    summary: 'Strong Wolfe line search, L-BFGS, Trust-Region, Nelder-Mead, FISTA/ADMM LASSO, Differential Evolution, box ProjectedNewton, Simplex/Interior-Point LP, Active-Set QP, ALM, and SQP.',
+    topics: ['LBFGS, NonlinearCG, TrustRegion (Steihaug/Dogleg) & NelderMead', 'Sparse LASSO via ISTA/FISTA/ADMM & global DE on Rastrigin', 'ProjectedNewton, SimplexLP vs. InteriorPointLP, Active-Set QP, ALM & SQP'],
+    lab: 'constrained',
+  },
 ];
 
 export const REFERENCES = [
@@ -629,55 +773,55 @@ export const REFERENCES = [
   },
   {
     id: '[3]',
-    cite: 'Hestenes, M. R., & Stiefel, E. (1952). "Methods of Conjugate Gradients for Solving Linear Systems." <em>Journal of Research of the National Bureau of Standards</em>, 49(6), 409–436.',
-    modules: ['solvers.py'],
-    note: 'Krylov Conjugate Gradient and preconditioned CG for symmetric positive-definite linear systems in ConjugateGradient.',
+    cite: 'Hestenes, M. R., & Stiefel, E. (1952). "Methods of Conjugate Gradients for Solving Linear Systems." <em>Journal of Research of the National Bureau of Standards</em>, 49(6), 409-436.',
+    modules: ['solvers.py', 'optimization.py'],
+    note: 'Krylov Conjugate Gradient and preconditioned CG for symmetric positive-definite linear systems in ConjugateGradient, plus Hestenes-Stiefel nonlinear CG.',
   },
   {
     id: '[4]',
     cite: 'Burden, R. L., Faires, J. D., & Burden, A. M. (2015). <em>Numerical Analysis</em> (10th ed.). Cengage Learning.',
     modules: ['roots.py', 'interpolation.py', 'quadrature.py', 'differentiation.py', 'bvp.py'],
-    note: 'Bisection, Newton–Raphson, Secant, divided differences, cubic splines, Romberg integration, Adams multistep, and two-point BVP methods.',
+    note: 'Bisection, Newton-Raphson, Secant, divided differences, cubic splines, Romberg integration, Adams multistep, and two-point BVP methods.',
   },
   {
     id: '[5]',
-    cite: 'Brent, R. P. (1973). <em>Algorithms for Minimization without Derivatives</em> (Ch. 3–5). Prentice-Hall.',
+    cite: 'Brent, R. P. (1973). <em>Algorithms for Minimization without Derivatives</em> (Ch. 3-5). Prentice-Hall.',
     modules: ['roots.py', 'optimization.py'],
     note: 'Safeguarded root finding (Brent) and parabolic-interpolation 1D minimization (BrentMinimize).',
   },
   {
     id: '[6]',
-    cite: 'Dowell, M., & Jarratt, P. (1971). "A modified regula falsi method for computing the root of an equation." <em>BIT Numerical Mathematics</em>, 11(2), 168–174.',
+    cite: 'Dowell, M., & Jarratt, P. (1971). "A modified regula falsi method for computing the root of an equation." <em>BIT Numerical Mathematics</em>, 11(2), 168-174.',
     modules: ['roots.py'],
     note: 'The Illinois endpoint-halving modification used by default in RegulaFalsi.',
   },
   {
     id: '[7]',
-    cite: 'Broyden, C. G. (1965). "A Class of Methods for Solving Nonlinear Simultaneous Equations." <em>Mathematics of Computation</em>, 19(92), 577–593.',
+    cite: 'Broyden, C. G. (1965). "A Class of Methods for Solving Nonlinear Simultaneous Equations." <em>Mathematics of Computation</em>, 19(92), 577-593.',
     modules: ['roots.py'],
-    note: 'Good Broyden rank-1 quasi-Newton inverse Jacobian updates via Sherman–Morrison in Broyden.',
+    note: 'Good Broyden rank-1 quasi-Newton inverse Jacobian updates via Sherman-Morrison in Broyden.',
   },
   {
     id: '[8]',
-    cite: 'Berrut, J.-P., & Trefethen, L. N. (2004). "Barycentric Lagrange Interpolation." <em>SIAM Review</em>, 46(3), 501–517.',
+    cite: 'Berrut, J.-P., & Trefethen, L. N. (2004). "Barycentric Lagrange Interpolation." <em>SIAM Review</em>, 46(3), 501-517.',
     modules: ['interpolation.py'],
     note: 'Numerically stable O(n) second barycentric evaluation and overflow-safe weight scaling in LagrangeInterpolation.',
   },
   {
     id: '[9]',
-    cite: 'Francis, J. G. F. (1961–1962). "The QR Transformation: A Unitary Analogue to the LR Transformation, Parts I & II." <em>The Computer Journal</em>, 4(3–4), 265–271, 332–345.',
+    cite: 'Francis, J. G. F. (1961-1962). "The QR Transformation: A Unitary Analogue to the LR Transformation, Parts I & II." <em>The Computer Journal</em>, 4(3-4), 265-271, 332-345.',
     modules: ['eigen.py'],
     note: 'Implicit double-shift bulge chasing for real Schur form and complex conjugate eigenvalues in QREigenvalues.',
   },
   {
     id: '[10]',
-    cite: 'Hestenes, M. R. (1958). "Inversion of matrices by biorthogonalization and related results." <em>Journal of the Society for Industrial and Applied Mathematics</em>, 6(1), 51–90.',
+    cite: 'Hestenes, M. R. (1958). "Inversion of matrices by biorthogonalization and related results." <em>Journal of the Society for Industrial and Applied Mathematics</em>, 6(1), 51-90.',
     modules: ['eigen.py'],
     note: 'One-sided Jacobi column orthogonalization directly on A in SVD without squaring the condition number.',
   },
   {
     id: '[11]',
-    cite: 'Fehlberg, E. (1969). <em>Low-order classical Runge–Kutta formulas with stepsize control</em>. NASA Technical Report R-315; and Dormand, J. R., & Prince, P. J. (1980). <em>J. Comput. Appl. Math.</em>, 6(1), 19–26.',
+    cite: 'Fehlberg, E. (1969). <em>Low-order classical Runge-Kutta formulas with stepsize control</em>. NASA Technical Report R-315; and Dormand, J. R., & Prince, P. J. (1980). <em>J. Comput. Appl. Math.</em>, 6(1), 19-26.',
     modules: ['ode.py'],
     note: 'Exact Butcher tableaux for RK45 (Fehlberg) and DormandPrince (DOPRI5 with FSAL stage reuse).',
   },
@@ -696,19 +840,49 @@ export const REFERENCES = [
   {
     id: '[14]',
     cite: 'Nocedal, J., & Wright, S. J. (2006). <em>Numerical Optimization</em> (2nd ed.). Springer.',
-    modules: ['optimization.py', 'roots.py', 'fitting.py'],
-    note: 'Armijo backtracking line search, Barzilai–Borwein scaling, BFGS inverse-Hessian updates, and modified Cholesky Newton optimization.',
+    modules: ['optimization.py', 'constrained.py', 'roots.py', 'fitting.py'],
+    note: 'Strong Wolfe line search, Nonlinear CG, BFGS/L-BFGS/DFP/SR1, Trust-Region (Steihaug/Dogleg), Simplex/Mehrotra IPM LP, Active-Set QP, Penalty/Barrier/ALM, and SQP.',
   },
   {
     id: '[15]',
-    cite: 'Marquardt, D. W. (1963). "An Algorithm for Least-Squares Estimation of Nonlinear Parameters." <em>J. SIAM</em>, 11(2), 431–441; and Moré, J. J. (1978). <em>Lecture Notes in Mathematics</em>, 630, 105–116.',
+    cite: 'Marquardt, D. W. (1963). "An Algorithm for Least-Squares Estimation of Nonlinear Parameters." <em>J. SIAM</em>, 11(2), 431-441; and Moré, J. J. (1978). <em>Lecture Notes in Mathematics</em>, 630, 105-116.',
     modules: ['fitting.py'],
-    note: 'Damped Gauss–Newton trust-region updates solved via augmented Householder QR in NonlinearFit.',
+    note: 'Damped Gauss-Newton trust-region updates solved via augmented Householder QR in NonlinearFit.',
   },
   {
     id: '[16]',
     cite: 'Blakely, R. J. (1995). <em>Potential Theory in Gravity and Magnetic Applications</em>. Cambridge University Press.',
     modules: ['quadrature.py'],
     note: 'Analytical and strip-integrated vertical gravity anomaly of a buried horizontal cylinder (Tutorial 8).',
+  },
+  {
+    id: '[17]',
+    cite: 'Bertsekas, D. P. (1999). <em>Nonlinear Programming</em> (2nd ed.). Athena Scientific.',
+    modules: ['constrained.py'],
+    note: 'Two-metric active-set ProjectedNewton for box constraints and Augmented Lagrangian duality analysis.',
+  },
+  {
+    id: '[18]',
+    cite: 'Beck, A., & Teboulle, M. (2009). "A Fast Iterative Shrinkage-Thresholding Algorithm for Linear Inverse Problems." <em>SIAM Journal on Imaging Sciences</em>, 2(1), 183-202.',
+    modules: ['optimization.py'],
+    note: 'ISTA and FISTA accelerated proximal gradient with backtracking majorization in ProximalGradient.',
+  },
+  {
+    id: '[19]',
+    cite: 'Boyd, S., Parikh, N., Chu, E., Peleato, B., & Eckstein, J. (2011). "Distributed Optimization and Statistical Learning via the Alternating Direction Method of Multipliers." <em>Foundations and Trends in Machine Learning</em>, 3(1), 1-122.',
+    modules: ['optimization.py'],
+    note: 'Scaled-dual ADMM splitting, single Cholesky factorization, and primal/dual residual stopping in ADMM.',
+  },
+  {
+    id: '[20]',
+    cite: 'Lagarias, J. C., Reeds, J. A., Wright, M. H., & Wright, P. E. (1998). "Convergence Properties of the Nelder-Mead Simplex Method in Low Dimensions." <em>SIAM Journal on Optimization</em>, 9(1), 112-147.',
+    modules: ['optimization.py'],
+    note: 'Canonical reflection, expansion, contraction, and shrink rules implemented in NelderMead.',
+  },
+  {
+    id: '[21]',
+    cite: 'Storn, R., & Price, K. (1997). "Differential Evolution: A Simple and Efficient Heuristic for Global Optimization over Continuous Spaces." <em>Journal of Global Optimization</em>, 11(4), 341-359.',
+    modules: ['optimization.py'],
+    note: 'DE/rand/1/bin population-based global optimizer implemented in DifferentialEvolution.',
   },
 ];

@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>numethods — Classic Numerical Methods from Scratch in Pure Python</title>
-  <meta name="description" content="Interactive documentation, live browser Python laboratories, real geophysical and mathematical benchmarks, and complete API reference for numethods — a zero-dependency pure Python numerical methods library." />
-  <meta property="og:title" content="numethods — Classic Numerical Methods in Pure Python" />
-  <meta property="og:description" content="Explore 13 numerical modules, 10 interactive laboratories, live in-browser Python execution, 10 structured tutorials, and full literature references." />
+  <title>numethods: Classic Numerical Methods from Scratch in Pure Python</title>
+  <meta name="description" content="Interactive documentation, live browser Python laboratories, real geophysical and mathematical benchmarks, and complete API reference for numethods, a zero-dependency pure Python numerical methods library." />
+  <meta property="og:title" content="numethods: Classic Numerical Methods in Pure Python" />
+  <meta property="og:description" content="Explore 14 numerical modules, 100 public symbols, 11 interactive laboratories, live in-browser Python execution, 11 structured tutorials, and full literature references." />
   <meta property="og:type" content="website" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231b4d89'/%3E%3Ctext x='16' y='23' font-family='Georgia,serif' font-style='italic' font-weight='bold' font-size='21' fill='white' text-anchor='middle'%3E%CE%BD%3C/text%3E%3C/svg%3E" />
 
@@ -29,7 +29,7 @@
       <a href="#top" class="brand" aria-label="numethods home">
         <span class="brand-mark" aria-hidden="true">ν</span>
         <span class="brand-name">numethods</span>
-        <span class="brand-ver">v0.3.0</span>
+        <span class="brand-ver">v0.4.0</span>
       </a>
 
       <nav class="nav-links" id="nav-links" aria-label="Primary navigation">
@@ -43,11 +43,10 @@
 
       <div class="nav-actions">
         <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle color theme">
-          <span id="theme-icon" aria-hidden="true">☾</span>
-          <span id="theme-label">Slate</span>
+          <span id="theme-label">Slate Theme</span>
         </button>
         <a class="icon-btn" href="https://github.com/denizd1/numethods" target="_blank" rel="noopener noreferrer">
-          GitHub ↗
+          GitHub
         </a>
         <button id="menu-toggle" class="icon-btn menu-toggle" type="button" aria-label="Toggle navigation menu" aria-expanded="false">
           Menu
@@ -66,12 +65,12 @@
           <p class="hero-lead">
             <code>numethods</code> is a lightweight, object-oriented Python package implementing linear &amp; Krylov solvers,
             orthogonal factorizations, 1D &amp; multidimensional root finders, interpolation, eigenvalues &amp; Jacobi SVD,
-            ODE/BVP solvers, unconstrained optimization, quadrature, finite differences, and Levenberg–Marquardt curve
-            fitting—transparently coded without NumPy or SciPy solvers.
+            ODE/BVP solvers, unconstrained &amp; constrained optimization (L-BFGS, Trust-Region, FISTA/ADMM, LP/QP, ALM, SQP),
+            quadrature, finite differences, and Levenberg-Marquardt curve fitting, transparently coded without NumPy or SciPy solvers.
           </p>
 
           <div class="hero-cta">
-            <a class="btn btn-primary" href="#labs">Explore 10 Interactive Labs</a>
+            <a class="btn btn-primary" href="#labs">Explore 11 Interactive Labs</a>
             <a class="btn btn-secondary" href="#playground">Run Real Python in Browser</a>
           </div>
 
@@ -82,11 +81,11 @@
 
           <div class="metrics-strip">
             <div class="metric">
-              <span class="metric-val">13</span>
+              <span class="metric-val">14</span>
               <span class="metric-lbl">Modules</span>
             </div>
             <div class="metric">
-              <span class="metric-val">78</span>
+              <span class="metric-val">100</span>
               <span class="metric-lbl">Public Symbols</span>
             </div>
             <div class="metric">
@@ -94,11 +93,11 @@
               <span class="metric-lbl">Dependencies</span>
             </div>
             <div class="metric">
-              <span class="metric-val">10</span>
+              <span class="metric-val">11</span>
               <span class="metric-lbl">Tutorials</span>
             </div>
             <div class="metric">
-              <span class="metric-val">5,050</span>
+              <span class="metric-val">8,408</span>
               <span class="metric-lbl">Pure Python LOC</span>
             </div>
           </div>
@@ -112,7 +111,7 @@
               <button class="preview-tab" data-hero-demo="sor" role="tab" aria-selected="false">SOR Relaxation</button>
               <button class="preview-tab" data-hero-demo="stiff" role="tab" aria-selected="false">Stiff ODE</button>
             </div>
-            <a id="hero-demo-jump" href="#labs" class="mono" style="font-size:12px;">Open Lab →</a>
+            <a id="hero-demo-jump" href="#labs" class="mono" style="font-size:12px;">Open Lab</a>
           </div>
           <div class="hero-preview-body">
             <canvas id="hero-canvas" class="hero-preview-chart" aria-label="Live numerical simulation plot"></canvas>
@@ -137,8 +136,8 @@
           <h2>Readable implementations without sacrificing numerical rigor.</h2>
           <p>
             Every module uses plain Python floats and list-of-lists, yet incorporates the same stability
-            defenses found in production numerical libraries—scale-aware pivoting, backward-error stopping,
-            overflow-safe QR/SVD scaling, log-space barycentric weights, and adaptive error control.
+            defenses found in production numerical libraries: scale-aware pivoting, backward-error stopping,
+            overflow-safe QR/SVD scaling, Strong Wolfe curvature guards, KKT verification, and adaptive error control.
           </p>
         </div>
 
@@ -154,7 +153,7 @@
           <article class="principle-card">
             <h3>Never Squaring the Condition Number</h3>
             <p>
-              <code>SVD</code> applies scale-safe one-sided Hestenes–Jacobi rotations directly to <em>A</em> (never forming <em>A</em><sup>T</sup><em>A</em>), and <code>NonlinearFit</code> solves Levenberg–Marquardt steps via augmented Householder QR (never forming <em>J</em><sup>T</sup><em>J</em>).
+              <code>SVD</code> applies scale-safe one-sided Hestenes-Jacobi rotations directly to <em>A</em> (never forming <em>A</em><sup>T</sup><em>A</em>), and <code>NonlinearFit</code> solves Levenberg-Marquardt steps via augmented Householder QR (never forming <em>J</em><sup>T</sup><em>J</em>).
             </p>
             <div class="principle-ref"><a href="https://github.com/denizd1/numethods/blob/main/numethods/eigen.py#L501-L591" target="_blank" rel="noopener noreferrer">eigen.py · SVD</a> &amp; <a href="https://github.com/denizd1/numethods/blob/main/numethods/fitting.py#L296-L301" target="_blank" rel="noopener noreferrer">fitting.py · _lm_step</a></div>
           </article>
@@ -168,11 +167,11 @@
           </article>
 
           <article class="principle-card">
-            <h3>Optimal Automatic Finite-Difference Steps</h3>
+            <h3>Curvature-Safe Optimization &amp; KKT Checks</h3>
             <p>
-              Omitting <code>h</code> selects <em>h</em> = <em>ε<sup>p</sup></em> · max(1, |<em>x</em>|) (<em>p</em> = ½, ⅓, ⅕, ¼) rounded via <code>(x + h) - x</code> so <em>x</em> + <em>h</em> is exactly representable in IEEE-754 double precision.
+              Quasi-Newton solvers enforce Strong Wolfe conditions (Nocedal &amp; Wright Alg. 3.5-3.6), Trust-Region handles indefinite Hessians via Steihaug-CG, and constrained solvers verify primal feasibility, dual multipliers, and KKT stationarity.
             </p>
-            <div class="principle-ref"><a href="https://github.com/denizd1/numethods/blob/main/numethods/differentiation.py#L12-L18" target="_blank" rel="noopener noreferrer">numethods/differentiation.py · _step()</a></div>
+            <div class="principle-ref"><a href="https://github.com/denizd1/numethods/blob/main/numethods/optimization.py#L361" target="_blank" rel="noopener noreferrer">optimization.py</a> · <a href="https://github.com/denizd1/numethods/blob/main/numethods/constrained.py#L1629" target="_blank" rel="noopener noreferrer">constrained.py · SQP</a></div>
           </article>
 
           <article class="principle-card">
@@ -186,7 +185,7 @@
           <article class="principle-card">
             <h3>Structured Exception Hierarchy</h3>
             <p>
-              Mathematical violations raise explicit subclasses of <code>NumericalError</code>—including <code>SingularMatrixError</code>, <code>NotSymmetricError</code>, <code>NotPositiveDefiniteError</code>, <code>ConvergenceError</code>, and <code>DomainError</code>.
+              Mathematical violations raise explicit subclasses of <code>NumericalError</code>, including <code>SingularMatrixError</code>, <code>NotSymmetricError</code>, <code>NotPositiveDefiniteError</code>, <code>ConvergenceError</code>, and <code>DomainError</code>.
             </p>
             <div class="principle-ref"><a href="https://github.com/denizd1/numethods/blob/main/numethods/exceptions.py" target="_blank" rel="noopener noreferrer">numethods/exceptions.py</a></div>
           </article>
@@ -235,7 +234,7 @@
               <div class="arch-col-title">Layer 2 · Analysis &amp; Calculus</div>
               <a class="arch-mod" href="#api" data-jump-mod="roots">
                 <div class="arch-mod-name"><span>roots.py</span><span class="arch-mod-loc">634 LOC</span></div>
-                <div class="arch-mod-desc">1D Bisection–Brent–Newton plus multidimensional <code>NewtonSystem</code> &amp; <code>Broyden</code>.</div>
+                <div class="arch-mod-desc">1D Bisection-Brent-Newton plus multidimensional <code>NewtonSystem</code> &amp; <code>Broyden</code>.</div>
               </a>
               <a class="arch-mod" href="#api" data-jump-mod="interpolation">
                 <div class="arch-mod-name"><span>interpolation.py</span><span class="arch-mod-loc">254 LOC</span></div>
@@ -247,7 +246,7 @@
               </a>
               <a class="arch-mod" href="#api" data-jump-mod="differentiation">
                 <div class="arch-mod-name"><span>differentiation.py</span><span class="arch-mod-loc">73 LOC</span></div>
-                <div class="arch-mod-desc">1st–4th order finite differences, 2nd derivative, Richardson extrapolation.</div>
+                <div class="arch-mod-desc">1st-4th order finite differences, 2nd derivative, Richardson extrapolation.</div>
               </a>
             </div>
 
@@ -255,15 +254,19 @@
               <div class="arch-col-title">Layer 3 · DEs, Opt &amp; Fitting</div>
               <a class="arch-mod" href="#api" data-jump-mod="ode">
                 <div class="arch-mod-name"><span>ode.py</span><span class="arch-mod-loc">552 LOC</span></div>
-                <div class="arch-mod-desc">11 IVP solvers: Euler–RK4, Implicit Newton, Adams multistep, RK45, Dormand-Prince.</div>
+                <div class="arch-mod-desc">11 IVP solvers: Euler-RK4, Implicit Newton, Adams multistep, RK45, Dormand-Prince.</div>
               </a>
               <a class="arch-mod" href="#api" data-jump-mod="bvp">
                 <div class="arch-mod-name"><span>bvp.py</span><span class="arch-mod-loc">406 LOC</span></div>
                 <div class="arch-mod-desc"><code>LinearBVP</code> (Dirichlet/Neumann), <code>ShootingBVP</code>, damped <code>FiniteDifferenceBVP</code>.</div>
               </a>
               <a class="arch-mod" href="#api" data-jump-mod="optimization">
-                <div class="arch-mod-name"><span>optimization.py</span><span class="arch-mod-loc">567 LOC</span></div>
-                <div class="arch-mod-desc"><code>GoldenSection</code>, <code>BrentMinimize</code>, <code>SteepestDescent</code>, <code>BFGS</code>, <code>NewtonOptimize</code>.</div>
+                <div class="arch-mod-name"><span>optimization.py</span><span class="arch-mod-loc">2,036 LOC</span></div>
+                <div class="arch-mod-desc">18 solvers: Strong Wolfe, L-BFGS, NCG, TrustRegion, SR1, Nelder-Mead, FISTA/ADMM, DE/SA.</div>
+              </a>
+              <a class="arch-mod" href="#api" data-jump-mod="constrained">
+                <div class="arch-mod-name"><span>constrained.py</span><span class="arch-mod-loc">1,842 LOC</span></div>
+                <div class="arch-mod-desc">9 solvers: Box ProjectedNewton, Simplex &amp; Mehrotra LP, Active-Set QP, Penalty, Barrier, ALM, SQP.</div>
               </a>
               <a class="arch-mod" href="#api" data-jump-mod="fitting">
                 <div class="arch-mod-name"><span>fitting.py</span><span class="arch-mod-loc">504 LOC</span></div>
@@ -275,7 +278,7 @@
       </div>
     </section>
 
-    <!-- Section 2: 10 Interactive Numerical Laboratories -->
+    <!-- Section 2: 11 Interactive Numerical Laboratories -->
     <section id="labs" class="section">
       <div class="container">
         <div class="section-head">
@@ -299,6 +302,7 @@
           <button class="lab-tab" data-lab="fitting" role="tab" aria-selected="false"><span class="lab-tab-idx">08</span> Curve Fitting</button>
           <button class="lab-tab" data-lab="bvp" role="tab" aria-selected="false"><span class="lab-tab-idx">09</span> Boundary Values</button>
           <button class="lab-tab" data-lab="opt" role="tab" aria-selected="false"><span class="lab-tab-idx">10</span> Optimization</button>
+          <button class="lab-tab" data-lab="constrained" role="tab" aria-selected="false"><span class="lab-tab-idx">11</span> Constrained Opt</button>
         </div>
 
         <div id="lab-stage" class="lab-shell" role="tabpanel">
@@ -325,23 +329,25 @@
             <div class="playground-left">
               <label for="py-preset" class="sr-only">Choose Python example preset</label>
               <select id="py-preset" aria-label="Choose Python example preset">
-                <option value="linear">demo.py — Linear Solvers &amp; Conjugate Gradient (LU, Cholesky, SOR, CG/PCG)</option>
-                <option value="lauchli">Tutorial 3 — Läuchli Matrix: CGS vs MGS vs Householder</option>
-                <option value="roots">Tutorial 4 — 1D Root Finding (Brent) &amp; 2D Systems (NewtonSystem, Broyden)</option>
-                <option value="interp">Tutorial 5 — Runge Phenomenon, Chebyshev &amp; Cubic Spline</option>
-                <option value="eigen">Tutorial 6 — Scale-Safe Francis QR &amp; One-Sided Jacobi SVD</option>
-                <option value="ode_stiff">Tutorial 7 — Stiff ODE &amp; Radioactive Decay Chain</option>
-                <option value="quad_grav">Tutorial 8 — Gravity Anomaly Quadrature &amp; Kink Singularity</option>
-                <option value="fit_lm">Tutorial 9 — Levenberg-Marquardt Nonlinear Fit &amp; Borehole Gradient</option>
-                <option value="bvp">Tutorial 10A — Two-Point BVPs (LinearBVP Neumann, Bratu FD &amp; Shooting)</option>
-                <option value="opt">Tutorial 10B — Optimization (Golden, BrentMinimize, BFGS, NewtonOptimize)</option>
+                <option value="linear">demo.py: Linear Solvers &amp; Conjugate Gradient (LU, Cholesky, SOR, CG/PCG)</option>
+                <option value="lauchli">Tutorial 3: Läuchli Matrix (CGS vs MGS vs Householder)</option>
+                <option value="roots">Tutorial 4: 1D Root Finding (Brent) &amp; 2D Systems (NewtonSystem, Broyden)</option>
+                <option value="interp">Tutorial 5: Runge Phenomenon, Chebyshev &amp; Cubic Spline</option>
+                <option value="eigen">Tutorial 6: Scale-Safe Francis QR &amp; One-Sided Jacobi SVD</option>
+                <option value="ode_stiff">Tutorial 7: Stiff ODE &amp; Radioactive Decay Chain</option>
+                <option value="quad_grav">Tutorial 8: Gravity Anomaly Quadrature &amp; Kink Singularity</option>
+                <option value="fit_lm">Tutorial 9: Levenberg-Marquardt Nonlinear Fit &amp; Borehole Gradient</option>
+                <option value="bvp">Tutorial 10A: Two-Point BVPs (LinearBVP Neumann, Bratu FD &amp; Shooting)</option>
+                <option value="opt">Tutorial 10B: Optimization (Golden, BrentMinimize, BFGS, NewtonOptimize)</option>
+                <option value="opt_adv">Tutorial 11A: L-BFGS, TrustRegion, NelderMead, FISTA/ADMM LASSO &amp; Rastrigin DE</option>
+                <option value="constrained">Tutorial 11B: Constrained Opt (ProjectedNewton, Simplex/IP LP, QP, ALM &amp; SQP)</option>
               </select>
-              <button id="py-run-btn" class="btn btn-primary btn-sm" type="button">▶ Run Python</button>
+              <button id="py-run-btn" class="btn btn-primary btn-sm" type="button">Run Python</button>
               <button id="py-reset-btn" class="btn btn-secondary btn-sm" type="button">Reset</button>
             </div>
             <div class="playground-status" id="py-status">
               <span class="status-dot" id="py-status-dot"></span>
-              <span id="py-status-text">Idle — click Run to load Pyodide + numethods</span>
+              <span id="py-status-text">Idle: click Run Python to load Pyodide + numethods</span>
             </div>
           </div>
 
@@ -349,7 +355,7 @@
             <div class="playground-editor-pane">
               <div class="playground-pane-label">
                 <span>main.py</span>
-                <span>Ctrl / ⌘ + Enter to run</span>
+                <span>Ctrl / Cmd + Enter to run</span>
               </div>
               <textarea id="py-editor" spellcheck="false" aria-label="Python code editor"></textarea>
             </div>
@@ -358,7 +364,7 @@
                 <span>stdout / stderr</span>
                 <button id="py-clear-btn" class="copy-btn" type="button">Clear</button>
               </div>
-              <pre id="py-output">Click "▶ Run Python" to initialize WebAssembly CPython (Pyodide) and mount the live numethods/*.py source files from this repository.</pre>
+              <pre id="py-output">Click "Run Python" to initialize WebAssembly CPython (Pyodide) and mount the live numethods/*.py source files from this repository.</pre>
             </div>
           </div>
 
@@ -367,18 +373,18 @@
               <strong>Real Source Verification:</strong> Fetches live <code>numethods/*.py</code> modules directly into CPython's virtual filesystem (no mocked results).
               <div id="py-loaded-files" class="loaded-files-list"></div>
             </div>
-            <a href="https://github.com/denizd1/numethods/blob/main/examples/demo.py" target="_blank" rel="noopener noreferrer" class="mono">View examples/demo.py ↗</a>
+            <a href="https://github.com/denizd1/numethods/blob/main/examples/demo.py" target="_blank" rel="noopener noreferrer" class="mono">View examples/demo.py</a>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Section 4: Structured 10-Notebook Tutorial Series -->
+    <!-- Section 4: Structured 11-Notebook Tutorial Series -->
     <section id="tutorials" class="section">
       <div class="container">
         <div class="section-head">
           <span class="section-num">04 / Structured Curriculum</span>
-          <h2>Ten hands-on Jupyter tutorials, from vector norms to BVPs and optimization.</h2>
+          <h2>Eleven hands-on Jupyter tutorials, from vector norms to SQP and interior-point LP.</h2>
           <p>
             Each notebook combines formal mathematical derivations, convergence and error proofs, step-by-step
             <code>numethods</code> code, and applied physics or geophysics case studies.
@@ -399,13 +405,13 @@
           <h2>Every exported class, function, and exception in <code>numethods.__all__</code>.</h2>
           <p>
             Inspect exact Python signatures, numerical notes, and direct links to the live source implementation
-            for all 78 public symbols across 13 modules.
+            for all 100 public symbols across 14 modules.
           </p>
         </div>
 
         <div class="api-toolbar">
           <label for="api-search" class="sr-only">Search API symbols</label>
-          <input id="api-search" class="api-search" type="text" placeholder="Filter by class, method, or concept (e.g. BFGS, BVP, CG, SVD, spline)..." />
+          <input id="api-search" class="api-search" type="text" placeholder="Filter by class, method, or concept (e.g. SQP, LBFGS, Simplex, ADMM, SVD, spline)..." />
           <div id="api-filters" class="api-filters" role="group" aria-label="Filter API by module"></div>
         </div>
 
@@ -421,8 +427,8 @@
           <span class="section-num">06 / Mathematical Sources &amp; Literature</span>
           <h2>Primary textbooks, seminal papers, and exact source mappings.</h2>
           <p>
-            Every algorithm in <code>numethods</code> follows canonical formulations from the numerical analysis
-            and geophysical modeling literature below.
+            Every algorithm in <code>numethods</code> follows canonical formulations from the numerical analysis,
+            optimization, and geophysical modeling literature below.
           </p>
         </div>
 
@@ -439,7 +445,7 @@
       <div class="modal-head">
         <span id="source-modal-title" class="mono" style="font-size:13px;">numethods/linalg.py</span>
         <div style="display:flex; gap:10px; align-items:center;">
-          <a id="source-modal-gh" href="#" target="_blank" rel="noopener noreferrer" class="copy-btn" style="text-decoration:none;">Open on GitHub ↗</a>
+          <a id="source-modal-gh" href="#" target="_blank" rel="noopener noreferrer" class="copy-btn" style="text-decoration:none;">Open on GitHub</a>
           <button id="source-modal-close" class="copy-btn" type="button">Close</button>
         </div>
       </div>
@@ -453,7 +459,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <div>
-        <strong class="mono" style="color:var(--ink);">numethods v0.3.0</strong> · MIT License · Copyright © 2025–2026 Deniz Dönmez (<code>denizd1</code>)
+        <strong class="mono" style="color:var(--ink);">numethods v0.4.0</strong> · MIT License · Copyright © 2025-2026 Deniz Dönmez (<code>denizd1</code>)
       </div>
       <div class="footer-links">
         <a href="https://github.com/denizd1/numethods" target="_blank" rel="noopener noreferrer">Repository</a>

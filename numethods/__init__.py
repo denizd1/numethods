@@ -1,6 +1,6 @@
 """numethods: classic numerical methods implemented from scratch in pure Python."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 from .linalg import Matrix, Vector, forward_substitution, backward_substitution
 from .orthogonal import (
@@ -66,11 +66,35 @@ from .ode import (
 )
 from .bvp import LinearBVP, ShootingBVP, FiniteDifferenceBVP
 from .optimization import (
+    strong_wolfe_line_search,
     GoldenSection,
     BrentMinimize,
     SteepestDescent,
+    NonlinearCG,
     BFGS,
+    LBFGS,
+    DFP,
+    SR1,
+    TrustRegion,
     NewtonOptimize,
+    NelderMead,
+    Powell,
+    soft_threshold,
+    ProximalGradient,
+    ADMM,
+    SimulatedAnnealing,
+    DifferentialEvolution,
+)
+from .constrained import (
+    ProjectedGradient,
+    ProjectedNewton,
+    SimplexLP,
+    InteriorPointLP,
+    QuadraticProgram,
+    PenaltyMethod,
+    LogBarrier,
+    AugmentedLagrangian,
+    SQP,
 )
 from .differentiation import (
     ForwardDiff,
@@ -154,12 +178,35 @@ __all__ = [
     "LinearBVP",
     "ShootingBVP",
     "FiniteDifferenceBVP",
-    # optimization
+    # unconstrained, derivative-free, proximal & global optimization
+    "strong_wolfe_line_search",
     "GoldenSection",
     "BrentMinimize",
     "SteepestDescent",
+    "NonlinearCG",
     "BFGS",
+    "LBFGS",
+    "DFP",
+    "SR1",
+    "TrustRegion",
     "NewtonOptimize",
+    "NelderMead",
+    "Powell",
+    "soft_threshold",
+    "ProximalGradient",
+    "ADMM",
+    "SimulatedAnnealing",
+    "DifferentialEvolution",
+    # constrained optimization (box, LP, QP, NLP)
+    "ProjectedGradient",
+    "ProjectedNewton",
+    "SimplexLP",
+    "InteriorPointLP",
+    "QuadraticProgram",
+    "PenaltyMethod",
+    "LogBarrier",
+    "AugmentedLagrangian",
+    "SQP",
     # differentiation
     "ForwardDiff",
     "BackwardDiff",
