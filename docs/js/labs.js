@@ -4,8 +4,8 @@
  * generates live equivalent Python code, and integrates with the Pyodide runner.
  */
 
-import * as M from './math-engine.js';
-import { getThemeColors, renderContourPlot, renderLegend, renderPlot } from './charts.js';
+import * as M from './math-engine.js?v=0.4.0';
+import { getThemeColors, renderContourPlot, renderLegend, renderPlot } from './charts.js?v=0.4.0';
 
 const GH_REPO = 'https://github.com/denizd1/numethods/blob/main';
 

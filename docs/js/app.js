@@ -2,9 +2,9 @@
  * Main application coordinator for the numethods interactive documentation site.
  */
 
-import { API_CATALOG, GH_BLOB, REFERENCES, TUTORIALS } from './catalog.js';
-import { initHeroPreview, initLabs } from './labs.js';
-import { fetchRealSourceFile, initPyodidePlayground } from './pyodide-runner.js';
+import { API_CATALOG, GH_BLOB, REFERENCES, TUTORIALS } from './catalog.js?v=0.4.0';
+import { initHeroPreview, initLabs } from './labs.js?v=0.4.0';
+import { fetchRealSourceFile, initPyodidePlayground } from './pyodide-runner.js?v=0.4.0';
 
 function renderTutorials(onOpenLab) {
   const grid = document.getElementById('tutorials-grid');

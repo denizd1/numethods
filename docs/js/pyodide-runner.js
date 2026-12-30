@@ -4,7 +4,7 @@
  * them into CPython's virtual filesystem so users execute genuine package code.
  */
 
-import { PACKAGE_FILES } from './catalog.js';
+import { PACKAGE_FILES } from './catalog.js?v=0.4.0';
 
 const PYODIDE_INDEX = 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/';
 const RAW_GH_BASE = 'https://raw.githubusercontent.com/denizd1/numethods/main/numethods/';
@@ -327,8 +327,8 @@ const sourceCache = new Map();
 export async function fetchRealSourceFile(filename) {
   if (sourceCache.has(filename)) return sourceCache.get(filename);
   const candidates = [
-    `./pkg/numethods/${filename}`,
-    `../numethods/${filename}`,
+    `./pkg/numethods/${filename}?v=0.4.0`,
+    `../numethods/${filename}?v=0.4.0`,
     `${RAW_GH_BASE}${filename}`,
   ];
   for (const url of candidates) {
